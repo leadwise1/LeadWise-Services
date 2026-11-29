@@ -21,10 +21,13 @@ export default function ClaudeCapstonePage() {
       <section aria-labelledby="steps">
         <h2 id="steps" className="text-xl font-bold">What you’ll do</h2>
         <ol className="mt-3 list-decimal space-y-3 pl-6 text-neutral-300">
-          <li>Complete <a className="text-purple-300 underline" href="https://academy.claude.com/courses/claude-101">Anthropic’s Claude 101</a> and pass its quiz to earn the Academy completion badge.</li>
+          <li>Work through the three LeadWise lessons in Classroom. Use the worked example to plan, build, and test your improvement.</li>
           <li>Respond to the client brief in Classroom. Submit a one-page proposal, your improved app, a test log, and a demo of up to three minutes.</li>
           <li>Earn the LeadWise Applied Claude Skills Certificate by scoring at least 80 out of 100 and demonstrating a working improvement. A LeadWise reviewer grades your work and allows one revision after feedback.</li>
         </ol>
+        <p className="mt-5 text-neutral-300">
+          Optional: Complete <a className="text-purple-300 underline" href="https://academy.claude.com/courses/claude-101">Anthropic’s Claude 101</a> and pass its quiz to earn a separate Academy completion badge.
+        </p>
       </section>
     </article>
   );
