@@ -13,7 +13,7 @@ const intakeSchema = z.object({
   zipCode: z.string().trim().min(1).max(20),
   householdIncome: z.enum(['0-25k', '25-50k', '50-75k', '75k+']),
   employmentStatus: z.string().trim().min(1).max(80),
-  courseId: z.enum(['google-cybersecurity-cert', 'data-analytics', 'google-ai-cert', 'google-prompting-essentials']),
+  courseId: z.string().refine(id => COURSES.some(course => course.id === id), 'Unknown course'),
   courseTitle: z.string().trim().min(1).max(160),
   consent: z.literal(true),
 });

@@ -1,3 +1,4 @@
+import { CLAUDE_CAPSTONE_ID, CLAUDE_ENROLLMENT_INSTRUCTIONS, COURSES } from '@/lib/course-catalog';
 import { POST as unifiedIntake } from '@/app/api/learner/route';
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb, admin } from "@/lib/firebase-admin";
@@ -156,7 +157,7 @@ export async function POST(req: NextRequest) {
     const {
       firstName, lastName, email,
       zipCode, householdIncome, employmentStatus,
-      courseId, courseTitle, consent,
+      courseId, courseTitle: submittedCourseTitle, consent,
     } = body;
 
     // Validate all required fields
@@ -169,6 +170,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Server configuration error." }, { status: 500 });
     }
 
+    const isCapstone = courseId === CLAUDE_CAPSTONE_ID;
+    const courseTitle = COURSES.find(course => course.id === courseId)?.title ?? submittedCourseTitle;
     const enrolledAt = new Date().toISOString();
     const lmiVerified = ["0-25k", "25-50k"].includes(householdIncome);
 
@@ -224,7 +227,9 @@ export async function POST(req: NextRequest) {
           from: `LeadWise Enrollments <${fromAddress}>`,
           to: [notifyEmail],
           subject: `📋 New Enrollment Request — ${firstName} ${lastName} (${courseTitle})`,
-          html: buildAdminEmailHtml({
+          ...(isCapstone ? {
+            text: `Learner: ${firstName} ${lastName}\nEmail: ${email}\nCourse: ${courseTitle}\n\n${CLAUDE_ENROLLMENT_INSTRUCTIONS}`,
+          } : { html: buildAdminEmailHtml({
             firstName,
             lastName,
             email,
@@ -234,7 +239,7 @@ export async function POST(req: NextRequest) {
             courseTitle: courseTitle ?? "Unknown Course",
             enrolledAt,
             lmiVerified,
-          }),
+          }) }),
         });
         console.log(`✅ Enrollment notification sent to ${notifyEmail}`);
       } catch (emailErr) {

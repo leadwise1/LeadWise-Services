@@ -1,3 +1,4 @@
+import { CLAUDE_CAPSTONE_ID, CLAUDE_ENROLLMENT_INSTRUCTIONS } from '@/lib/course-catalog';
 import { adminDb } from '@/lib/firebase-admin';
 import { createHash } from 'node:crypto';
 import { Resend } from 'resend';
@@ -22,11 +23,12 @@ export async function notifyEnrollment(uid: string, courseId: string) {
         if (!lastName && typeof intake.lastName === 'string') lastName = intake.lastName.trim();
       }
     }
+    const nextSteps = courseId === CLAUDE_CAPSTONE_ID ? `\n\n${CLAUDE_ENROLLMENT_INSTRUCTIONS}` : '';
     const result = await new Resend(process.env.RESEND_API_KEY).emails.send({
       from: 'LeadWise Enrollments <' + (process.env.RESEND_FROM_EMAIL || 'enrollments@letsleadwise.org') + '>',
       to: [process.env.NOTIFY_EMAIL || 'mentor@letsleadwise.org'],
       subject: 'New LeadWise course enrollment request',
-      text: `Learner: ${[firstName, lastName].filter(Boolean).join(' ') || 'Name not provided — check the private intake'}\nEmail: ${event.email}\nCourse: ${event.courseTitle}`,
+      text: `Learner: ${[firstName, lastName].filter(Boolean).join(' ') || 'Name not provided — check the private intake'}\nEmail: ${event.email}\nCourse: ${event.courseTitle}${nextSteps}`,
     }, { idempotencyKey: 'learner-enrollment-' + eventId });
     if (!result.error) await ref.update({ status: 'Sent', sentAt: new Date().toISOString() });
   } catch {

@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 
 
-import { COURSES, type Course, type Resource, type Module } from '@/lib/course-catalog';
+import { CLAUDE_CAPSTONE_ID, COURSES, type Course, type Resource, type Module } from '@/lib/course-catalog';
 import { auth } from '@/lib/firebase';
 import { signInLearner, learnerSignInError, unifiedOnboarding, learnerRequest } from '@/lib/learner-auth';
 import Link from 'next/link';
@@ -326,7 +326,7 @@ function CourseCard({ course, isEnrolled, requestStatus, onTriggerIntake }: {
   course: Course; isEnrolled: boolean; requestStatus?: string; onTriggerIntake: () => void;
 }) {
   const [showModules, setShowModules] = useState(false);
-  const Icon = ['google-ai-cert', 'google-prompting-essentials'].includes(course.id) ? BrainCircuit : course.id === 'google-cybersecurity-cert' ? ShieldCheck : BarChart3;
+  const Icon = ['google-ai-cert', 'google-prompting-essentials', CLAUDE_CAPSTONE_ID].includes(course.id) ? BrainCircuit : course.id === 'google-cybersecurity-cert' ? ShieldCheck : BarChart3;
 
   return (
     <div className="group relative bg-[#121217] border border-white/10 hover:border-[#A855F7]/50 rounded-3xl overflow-hidden transition-all duration-300 hover:shadow-[0_0_30px_rgba(168,85,247,0.15)] flex flex-col h-full text-white">
@@ -382,16 +382,16 @@ function CourseCard({ course, isEnrolled, requestStatus, onTriggerIntake }: {
             <>
               <a
                 href={course.externalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                target={course.accessLabel ? undefined : "_blank"}
+                rel={course.accessLabel ? undefined : "noopener noreferrer"}
                 className="w-full py-3.5 rounded-xl bg-[#A855F7]/15 border border-[#A855F7]/30 text-[#C084FC] font-bold hover:bg-[#A855F7]/25 transition-colors flex items-center justify-center gap-2 text-sm"
               >
-                <CheckCircle size={16} /> Open on Coursera <ExternalLink size={13} />
+                <CheckCircle size={16} /> {course.accessLabel ?? "Open on Coursera"} {!course.accessLabel && <ExternalLink size={13} />}
               </a>
-              <button onClick={() => setShowModules(!showModules)} className="w-full py-2.5 rounded-xl bg-white/5 text-gray-300 border border-white/10 font-semibold hover:bg-white/10 transition-colors flex items-center justify-center gap-2 text-xs">
+              {!course.accessLabel && <button onClick={() => setShowModules(!showModules)} className="w-full py-2.5 rounded-xl bg-white/5 text-gray-300 border border-white/10 font-semibold hover:bg-white/10 transition-colors flex items-center justify-center gap-2 text-xs">
                 {showModules ? "Hide Curriculum" : "View Curriculum & Modules"}
                 {showModules ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-              </button>
+              </button>}
             </>
           )}
         </div>
@@ -414,7 +414,7 @@ export function CoursesPage({ embedded = false }: { embedded?: boolean }) {
   const [accountError, setAccountError] = useState("");
   const [connecting, setConnecting] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
-  // pendingCourseIds: submitted but awaiting admin provisioning on Coursera
+  // pendingCourseIds: submitted but awaiting LeadWise approval
   const [pendingCourseIds, setPendingCourseIds] = useState<string[]>([]);
 
   const [requestStatuses, setRequestStatuses] = useState<Record<string, string>>({});
@@ -453,7 +453,7 @@ export function CoursesPage({ embedded = false }: { embedded?: boolean }) {
   const handleEnrollmentComplete = () => {
     if (selectedCourse) setRequestStatuses(previous => ({ ...previous, [selectedCourse.id]: 'Pending' }));
     // Track each selected course request independently.
-    setPendingCourseIds(previous => unifiedOnboarding && selectedCourse ? [...new Set([...previous, selectedCourse.id])] : COURSES.map(course => course.id));
+    if (selectedCourse) setPendingCourseIds(previous => [...new Set([...previous, selectedCourse.id])]);
     // Keep modal open so the thank-you screen is visible; user closes it manually
   };
 
@@ -498,13 +498,13 @@ export function CoursesPage({ embedded = false }: { embedded?: boolean }) {
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[400px] bg-[#A855F7] rounded-full blur-[180px] opacity-15 pointer-events-none" />
         <div className="max-w-3xl mx-auto relative z-10">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#A855F7]/10 border border-[#A855F7]/30 text-[#C084FC] text-sm font-semibold mb-6">
-            🎓 Google Certificates & Specializations — Free through LeadWise
+            Free courses through LeadWise
           </div>
           <h1 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-4 text-white">
             Select Your <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-[#C084FC] to-[#A855F7]">Career Path</span>
           </h1>
           <p className="text-lg text-gray-300 max-w-2xl mx-auto leading-relaxed">
-            Choose a Google certificate program or short specialization. Request free access through LeadWise Foundation.
+            Choose a Google certificate, specialization, or LeadWise capstone. Request free access through LeadWise Foundation.
           </p>
           {/* Stats row */}
           <div className="flex items-center justify-center gap-8 mt-8 text-sm text-gray-400">
@@ -518,7 +518,7 @@ export function CoursesPage({ embedded = false }: { embedded?: boolean }) {
             </div>
             <div className="flex items-center gap-2">
               <GraduationCap size={16} className="text-[#C084FC]" />
-              <span><strong className="text-white">Google</strong> certified</span>
+              <span><strong className="text-white">Shareable</strong> credentials</span>
             </div>
           </div>
         </div>
@@ -526,17 +526,25 @@ export function CoursesPage({ embedded = false }: { embedded?: boolean }) {
 
       {/* ── COURSE CARDS ── */}
       <section className="max-w-7xl mx-auto px-6 py-14">
-        <div className="grid md:grid-cols-2 xl:grid-cols-2 gap-7 items-stretch">
-          {COURSES.map(course => (
-            <CourseCard
-              key={course.id}
-              course={course}
-              isEnrolled={requestStatuses[course.id] === 'Enrolled'}
-              requestStatus={requestStatuses[course.id] || (pendingCourseIds.includes(course.id) ? 'Pending' : undefined)}
-              onTriggerIntake={() => openEnrollment(course)}
-            />
-          ))}
-        </div>
+        {[
+          { title: 'Google Certificates & Specializations', courses: COURSES.filter(course => course.id !== CLAUDE_CAPSTONE_ID) },
+          { title: 'LeadWise Capstones', courses: COURSES.filter(course => course.id === CLAUDE_CAPSTONE_ID) },
+        ].map(({ title, courses }) => (
+          <div key={title} className="mb-10 last:mb-0">
+            <h2 className="mb-5 text-2xl font-bold">{title}</h2>
+            <div className="grid md:grid-cols-2 gap-7 items-stretch">
+              {courses.map(course => (
+                <CourseCard
+                  key={course.id}
+                  course={course}
+                  isEnrolled={requestStatuses[course.id] === 'Enrolled'}
+                  requestStatus={requestStatuses[course.id] || (pendingCourseIds.includes(course.id) ? 'Pending' : undefined)}
+                  onTriggerIntake={() => openEnrollment(course)}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
       </section>
 
       {/* --- COMMUNITY CALL TO ACTION --- */}

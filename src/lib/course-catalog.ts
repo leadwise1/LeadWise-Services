@@ -5,10 +5,16 @@ export interface Module   { id: string; title: string; duration: string; lessons
 export interface Course   {
   id: string; title: string; subtitle: string; description: string;
   duration: string; level: string; tags: string[]; accentColor: string; bgColor: string; textColor: string;
-  salaryHook?: string; modules: Module[]; externalUrl: string;
+  salaryHook?: string; modules: Module[]; externalUrl: string; accessLabel?: string;
 }
 
 // ─── DATA ─────────────────────────────────────────────────────────────────────
+export const CLAUDE_CAPSTONE_ID = "claude-for-work-capstone";
+export const CLAUDE_CAPSTONE_PATH = "/forum/courses/claude-for-work-capstone";
+export const CLAUDE_CLASSROOM_URL = "https://classroom.google.com/c/OTAxNDY3MzEwMjc0";
+export const CLAUDE_ENROLLMENT_INSTRUCTIONS =
+  `After approval, invite the learner in Google Classroom: ${CLAUDE_CLASSROOM_URL}\nShare the course page: https://services.letsleadwise.org${CLAUDE_CAPSTONE_PATH}`;
+
 export const COURSES: Course[] = [
   {
     id: "google-cybersecurity-cert",
@@ -112,6 +118,21 @@ export const COURSES: Course[] = [
     bgColor: "#F5F3FF",
     textColor: "#4C1D95",
     externalUrl: "https://www.coursera.org/specializations/prompting-essentials-google",
+    modules: [],
+  },
+  {
+    id: CLAUDE_CAPSTONE_ID,
+    title: "AI for Series 4 — Claude for Work Capstone",
+    subtitle: "From app to client.",
+    description: "Use Claude to improve the app you built in Course 3. Respond to a client brief, test your improvement, and submit a short demo. Earn a LeadWise Applied Claude Skills Certificate upon passing.",
+    duration: "Self-paced capstone",
+    level: "Builds on Course 3",
+    tags: ["Claude", "Client project", "LeadWise certificate"],
+    accentColor: "#A855F7",
+    bgColor: "#F5F3FF",
+    textColor: "#4C1D95",
+    externalUrl: CLAUDE_CAPSTONE_PATH,
+    accessLabel: "Open LeadWise Capstone",
     modules: [],
   },
 ];
