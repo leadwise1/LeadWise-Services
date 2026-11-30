@@ -84,7 +84,7 @@ export default function HomePage() {
             <Compass size={16} /> The Career Transition System
           </div>
           
-          <h1 className="text-5xl md:text-7xl font-extrabold mb-8 leading-tight tracking-tight">
+          <h1 className="text-3xl md:text-6xl font-extrabold mb-8 leading-tight tracking-tight">
             From Learning to Earning <br/>
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-white via-[#C084FC] to-[#A855F7]">
              Most platforms stop at certification. LeadWise continues the journey.</span>
