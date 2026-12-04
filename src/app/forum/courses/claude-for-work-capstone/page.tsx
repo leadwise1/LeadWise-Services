@@ -22,7 +22,7 @@ export default function ClaudeCapstonePage() {
         <h2 id="steps" className="text-xl font-bold">What you’ll do</h2>
         <ol className="mt-3 list-decimal space-y-3 pl-6 text-neutral-300">
           <li>Start with <a className="text-purple-300 underline" href="https://academy.claude.com/courses/claude-101">Anthropic’s Claude 101</a>. Complete the lessons and pass the quiz to earn the Claude 101 completion badge from Anthropic.</li>
-          <li>Return to Classroom and work through the three LeadWise lessons in order. Use the worked example to plan, build, and test an improvement to your Course 3 app.</li>
+          <li>Return to Classroom and work through the four LeadWise lessons in order. The last lesson helps you choose a Claude tool for your capstone. Use the worked example to plan, build, and test an improvement to your Course 3 app.</li>
           <li>Submit your proposal, improved app, test log, and demo of up to three minutes under Capstone Submission in Classroom.</li>
           <li>Earn the LeadWise Applied Claude Skills Certificate by scoring at least 80 out of 100 and demonstrating a working improvement. You may revise once after feedback.</li>
         </ol>

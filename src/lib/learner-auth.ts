@@ -30,7 +30,7 @@ export function learnerSignInError(error: unknown) {
     case 'auth/cancelled-popup-request':
       return 'Google sign-in was not completed. Select Sign in with Google to try again.';
     case 'auth/unauthorized-domain':
-      return 'Sign-in is not available on this address. Please use https://services.letsleadwise.org/forum.';
+      return 'Sign-in is not available on this address. Open the live Learning Hub: https://services.letsleadwise.org/forum';
     case 'auth/network-request-failed':
       return 'Google sign-in could not connect. Check your internet connection and try again.';
     default:
