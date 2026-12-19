@@ -1,3 +1,4 @@
+import EmployerMarquee from "../components/EmployerMarquee";
 import React from 'react';
 import Image from 'next/image';
 import type { Metadata } from "next";
@@ -109,6 +110,7 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      <EmployerMarquee />
 
 {/* --- SECTION 1: WHAT YOU ARE ENTERING --- */}
       <section className="py-24 px-4 sm:px-6 lg:px-8 relative border-t border-white/5">

@@ -1,0 +1,302 @@
+[
+  {
+    "name": "Leidos",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/25/84/c0e41e364bda9467fc02a8094357/leidos-logo-2013-svg-original-original-format-webp.webp=n-w199-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/25/84/c0e41e364bda9467fc02a8094357/leidos-logo-2013-svg-original-original-format-webp.webp=n-w398-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 199
+  },
+  {
+    "name": "Coursera",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/8f/0c/bdbadb1d4c0aa61943438f7cb1dd/coursera.webp=n-w314-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/8f/0c/bdbadb1d4c0aa61943438f7cb1dd/coursera.webp=n-w628-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 314
+  },
+  {
+    "name": "Intelliswift",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/6d/11/004ca3ab4340a051f32f126b330e/intelliswift.webp=n-w182-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/6d/11/004ca3ab4340a051f32f126b330e/intelliswift.webp=n-w364-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 182
+  },
+  {
+    "name": "Bayer",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/e3/0b/e1bdbcee483b92752d539fff3939/bayer.webp=n-w49-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/e3/0b/e1bdbcee483b92752d539fff3939/bayer.webp=n-w98-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 49
+  },
+  {
+    "name": "Adobe",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/09/f0/ef25eb4342cfab7e3edf19cc30e2/adobe.webp=n-w175-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/09/f0/ef25eb4342cfab7e3edf19cc30e2/adobe.webp=n-w350-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 175
+  },
+  {
+    "name": "Verizon",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/5c/c6/6b681ce84b34b0246626f884ebb8/verizon.webp=n-w206-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/5c/c6/6b681ce84b34b0246626f884ebb8/verizon.webp=n-w412-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 206
+  },
+  {
+    "name": "Booz Allen Hamilton",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/5f/a8/6a1322c9453c8c3ccf5a97d68df2/booz-allen-hamilton-logo-original-format-webp.webp=n-w387-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/5f/a8/6a1322c9453c8c3ccf5a97d68df2/booz-allen-hamilton-logo-original-format-webp.webp=n-w774-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 387
+  },
+  {
+    "name": "Alza",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/36/0c/942f825d4614a8dfd2492469d81d/alza.webp=n-w155-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/36/0c/942f825d4614a8dfd2492469d81d/alza.webp=n-w310-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 155
+  },
+  {
+    "name": "Valvoline",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/1a/07/fcda307e4fa2a8f2c5ffd4777852/valvoline.webp=n-w71-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/1a/07/fcda307e4fa2a8f2c5ffd4777852/valvoline.webp=n-w142-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 71
+  },
+  {
+    "name": "Allied Universal",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/4b/66/78be052746d480c170b30980389c/allied-universal.webp=n-w101-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/4b/66/78be052746d480c170b30980389c/allied-universal.webp=n-w202-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 101
+  },
+  {
+    "name": "Cargill",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/c1/75/54dfb1d84a12bd721d1a1416df7d/cargill.webp=n-w107-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/c1/75/54dfb1d84a12bd721d1a1416df7d/cargill.webp=n-w214-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 107
+  },
+  {
+    "name": "Datadog",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/b4/f2/01a17246481b9aa63d9b3e287223/datadog.webp=s48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/b4/f2/01a17246481b9aa63d9b3e287223/datadog.webp=s96-fcrop64=1,00000000ffffffff-rw",
+    "width": 48
+  },
+  {
+    "name": "Bulgari",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/eb/6d/18b9b9b545beaeec43057a06d35d/bulgari-logo-svg-original-original-format-webp.webp=n-w428-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/eb/6d/18b9b9b545beaeec43057a06d35d/bulgari-logo-svg-original-original-format-webp.webp=n-w856-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 428
+  },
+  {
+    "name": "Expedient",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/c8/64/cdbc4d6a48fe94389244c3e78214/expedient-su01wdj-original-original-format-webp.webp=n-w206-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/c8/64/cdbc4d6a48fe94389244c3e78214/expedient-su01wdj-original-original-format-webp.webp=n-w412-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 206
+  },
+  {
+    "name": "Etsy",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/5f/a8/6776975640868b60adbf9de4ce7a/etsy.webp=n-w99-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/5f/a8/6776975640868b60adbf9de4ce7a/etsy.webp=n-w198-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 99
+  },
+  {
+    "name": "Deloitte",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/5a/4f/3c554abb400591e7153445ef39e0/deloitte-original-format-webp.webp=n-w96-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/5a/4f/3c554abb400591e7153445ef39e0/deloitte-original-format-webp.webp=n-w192-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 96
+  },
+  {
+    "name": "Dell Technologies",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/d5/82/444e5d7340f090e0fc20f89384fc/dell.webp=n-w337-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/d5/82/444e5d7340f090e0fc20f89384fc/dell.webp=n-w674-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 337
+  },
+  {
+    "name": "Cognizant",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/ed/08/c46c77aa4ebabc441482c177e459/cognizant.webp=n-w261-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/ed/08/c46c77aa4ebabc441482c177e459/cognizant.webp=n-w522-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 261
+  },
+  {
+    "name": "CoinTracker",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/bb/ff/4422adf443b883a5f06a22123741/cointracker-320-original-original-format-webp.webp=n-w219-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/bb/ff/4422adf443b883a5f06a22123741/cointracker-320-original-original-format-webp.webp=n-w438-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 219
+  },
+  {
+    "name": "Google",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/08/f1/8358bef14ee4bc14e73684a7f8f2/google.webp=n-w143-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/08/f1/8358bef14ee4bc14e73684a7f8f2/google.webp=n-w286-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 143
+  },
+  {
+    "name": "Huge",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/be/e4/2a521dd949208ec2e09297f102c5/huge-original-format-webp.webp=n-w96-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/be/e4/2a521dd949208ec2e09297f102c5/huge-original-format-webp.webp=n-w192-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 96
+  },
+  {
+    "name": "Colgate",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/f3/68/61a5fb7442bea7fb1206205b98bf/colgate-logo-320-original-1-original-format-webp.webp=s48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/f3/68/61a5fb7442bea7fb1206205b98bf/colgate-logo-320-original-1-original-format-webp.webp=s96-fcrop64=1,00000000ffffffff-rw",
+    "width": 48
+  },
+  {
+    "name": "Wells Fargo",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/b4/a6/86720c1b4e768905f050a0ae8734/wells-fargo.webp=s48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/b4/a6/86720c1b4e768905f050a0ae8734/wells-fargo.webp=s96-fcrop64=1,00000000ffffffff-rw",
+    "width": 48
+  },
+  {
+    "name": "Ford",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/ed/79/7260240a48d38f9db329b42287fb/ford.webp=n-w130-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/ed/79/7260240a48d38f9db329b42287fb/ford.webp=n-w260-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 130
+  },
+  {
+    "name": "Crate & Barrel",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/2c/19/a1c69156425c81d650d8ce2b96c1/crate-barrel.webp=n-w314-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/2c/19/a1c69156425c81d650d8ce2b96c1/crate-barrel.webp=n-w628-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 314
+  },
+  {
+    "name": "YUPRO Placement",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/3f/49/f050e109449b9b889c163a7ddc1c/yupro.webp=n-w143-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/3f/49/f050e109449b9b889c163a7ddc1c/yupro.webp=n-w286-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 143
+  },
+  {
+    "name": "Wayfair",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/36/cf/87bf2bf44b7ea57ca2d334fd262d/wayfair-original-format-webp.webp=n-w111-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/36/cf/87bf2bf44b7ea57ca2d334fd262d/wayfair-original-format-webp.webp=n-w222-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 111
+  },
+  {
+    "name": "Moonraft",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/fa/52/c99708e74a718c51d9a7c9904796/moonraft.webp=n-w256-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/fa/52/c99708e74a718c51d9a7c9904796/moonraft.webp=n-w512-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 256
+  },
+  {
+    "name": "WPP Media",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/3e/4c/006bc975401a8f2bf8d44840ecb6/wpp-media.webp=n-w301-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/3e/4c/006bc975401a8f2bf8d44840ecb6/wpp-media.webp=n-w602-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 301
+  },
+  {
+    "name": "Instrument",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/44/34/7cd7f8bc4bb586cf81464c8ca7b2/instrument.webp=n-w261-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/44/34/7cd7f8bc4bb586cf81464c8ca7b2/instrument.webp=n-w522-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 261
+  },
+  {
+    "name": "Munchkin",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/1f/ae/b3222798405f9bd195e4ccca5e4a/munchkin-320-original-original-format-webp.webp=n-w125-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/1f/ae/b3222798405f9bd195e4ccca5e4a/munchkin-320-original-original-format-webp.webp=n-w250-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 125
+  },
+  {
+    "name": "Marriott International",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/da/21/797feefd43c9beb512fe34d5e2a3/marriott.webp=n-w146-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/da/21/797feefd43c9beb512fe34d5e2a3/marriott.webp=n-w292-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 146
+  },
+  {
+    "name": "Molecula",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/b7/6b/fc142c3b42edabc28d99ecd37e2e/molecula-transparent-original-original-format-webp.webp=n-w244-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/b7/6b/fc142c3b42edabc28d99ecd37e2e/molecula-transparent-original-original-format-webp.webp=n-w488-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 244
+  },
+  {
+    "name": "Macy’s Inc.",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/de/5a/07b9eed84cffa9637f5756c2e3ed/macys-inc-logo-2019-original-original-format-webp.webp=n-w183-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/de/5a/07b9eed84cffa9637f5756c2e3ed/macys-inc-logo-2019-original-original-format-webp.webp=n-w366-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 183
+  },
+  {
+    "name": "MediaAgility",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/6c/ff/5024e4fc4ce0872e48f0ffe20834/mediaagility-original-original-format-webp.webp=n-w123-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/6c/ff/5024e4fc4ce0872e48f0ffe20834/mediaagility-original-original-format-webp.webp=n-w246-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 123
+  },
+  {
+    "name": "Lowe’s",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/78/15/4906b0e6494ba5493306a1a32e4d/lowes.webp=n-w102-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/78/15/4906b0e6494ba5493306a1a32e4d/lowes.webp=n-w204-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 102
+  },
+  {
+    "name": "Workday",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/34/b1/e3f853a74f87afbef8d6117ee121/logo-wday-rgb-original-format-webp.webp=n-w119-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/34/b1/e3f853a74f87afbef8d6117ee121/logo-wday-rgb-original-format-webp.webp=n-w238-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 119
+  },
+  {
+    "name": "Salesforce",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/c6/11/3e72a3294f0c917b8362b334d339/salesforce.webp=n-w68-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/c6/11/3e72a3294f0c917b8362b334d339/salesforce.webp=n-w136-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 68
+  },
+  {
+    "name": "Siemens",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/d8/f8/459e78c74cbb988616b164646e36/siemens.webp=n-w288-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/d8/f8/459e78c74cbb988616b164646e36/siemens.webp=n-w576-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 288
+  },
+  {
+    "name": "SAP",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/01/d7/8827e6f04dce84104fe7d95b0f85/sap-original-original-format-webp.webp=n-w96-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/01/d7/8827e6f04dce84104fe7d95b0f85/sap-original-original-format-webp.webp=n-w192-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 96
+  },
+  {
+    "name": "Qualtrics",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/d4/bf/ed2e581d4d37bf9e29b70dc51880/qualtrics.webp=n-w163-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/d4/bf/ed2e581d4d37bf9e29b70dc51880/qualtrics.webp=n-w326-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 163
+  },
+  {
+    "name": "Project Management Institute",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/cd/8c/7907aa604ba5ba37e590f8b326a6/pmi.webp=n-w152-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/cd/8c/7907aa604ba5ba37e590f8b326a6/pmi.webp=n-w304-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 152
+  },
+  {
+    "name": "Rocket",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/fa/ae/ed26d62542f8ae1619dc0d91b8fe/rocket.webp=n-w261-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/fa/ae/ed26d62542f8ae1619dc0d91b8fe/rocket.webp=n-w522-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 261
+  },
+  {
+    "name": "Publicis",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/3a/e8/e8c807644f9681e0bf49871f877f/publicis.webp=n-w57-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/3a/e8/e8c807644f9681e0bf49871f877f/publicis.webp=n-w114-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 57
+  },
+  {
+    "name": "Nasdaq",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/46/24/69a986c547f2b46283b3d06af170/nasdaq.webp=n-w165-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/46/24/69a986c547f2b46283b3d06af170/nasdaq.webp=n-w330-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 165
+  },
+  {
+    "name": "Target",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/5c/41/1f61f9674596bd4068f4c9042c5f/target-logo-svg-ctfgrx0-original-original-format-webp.webp=n-w38-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/5c/41/1f61f9674596bd4068f4c9042c5f/target-logo-svg-ctfgrx0-original-original-format-webp.webp=n-w76-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 38
+  },
+  {
+    "name": "Tata Consultancy Services",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/9c/bf/c581c868403a9db672b009f5dee0/tata-consultancy-services-logo-svg-original-format-webp.webp=n-w161-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/9c/bf/c581c868403a9db672b009f5dee0/tata-consultancy-services-logo-svg-original-format-webp.webp=n-w322-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 161
+  },
+  {
+    "name": "T-Mobile",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/d4/66/98ab1f2143b8a8d2b0c44fbc57da/tmobile.webp=n-w213-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/d4/66/98ab1f2143b8a8d2b0c44fbc57da/tmobile.webp=n-w426-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 213
+  },
+  {
+    "name": "Spectrum",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/0b/fc/dfa876334d9b96b1bee852bd8513/spectrum.webp=n-w223-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/0b/fc/dfa876334d9b96b1bee852bd8513/spectrum.webp=n-w446-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 223
+  },
+  {
+    "name": "SiriusXM",
+    "src": "https://www.gstatic.com/marketing-cms/assets/images/7c/b3/7590454245cd80f735959845e202/sirius-xm.webp=n-w288-h48-fcrop64=1,00000000ffffffff-rw",
+    "retina": "https://www.gstatic.com/marketing-cms/assets/images/7c/b3/7590454245cd80f735959845e202/sirius-xm.webp=n-w576-h96-fcrop64=1,00000000ffffffff-rw",
+    "width": 288
+  }
+]
