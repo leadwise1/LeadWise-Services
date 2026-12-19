@@ -1,14 +1,12 @@
 .strip {
   --accent: #c084fc;
   --muted: #c7bfd2;
-  --line: #362d45;
-  --gap: clamp(40px, 5vw, 76px);
+  --gap: clamp(64px, 5vw, 80px);
   color: #fff;
-  width: min(92%, 1216px);
-  padding: clamp(32px, 4vw, 60px) 0;
+  background: #000000;
+  padding: clamp(56px, 6vw, 96px) max(4%, (100% - 1216px) / 2);
   text-align: center;
   margin: 0 auto;
-  border-top: 1px solid var(--line);
 }
 .heading {
   display: grid;
@@ -43,22 +41,22 @@
   line-height: 1.09;
   text-wrap: balance;
   max-width: 31ch;
-  margin: 16px auto;
+  margin: 24px auto clamp(24px, 2vw, 32px);
 }
 .strip .description {
   font-size: clamp(16px, 1.3vw, 19px);
   color: var(--muted);
   max-width: 82ch;
-  margin: 0 auto 28px;
+  margin: 0 auto;
   line-height: 1.55;
 }
 .links {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px 30px;
+  gap: 14px 20px;
   flex-wrap: wrap;
-  margin: 24px 0 18px;
+  margin: clamp(28px, 2.5vw, 40px) 0 clamp(40px, 4vw, 64px);
 }
 .links a {
   display: inline-flex;
@@ -69,14 +67,18 @@
   gap: 8px;
   min-height: 44px;
   line-height: 1.35;
-}
-.links a:first-child {
-  padding: 14px 22px;
+  padding: 13px 21px;
+  border: 1px solid var(--accent);
   border-radius: 12px;
-  background: var(--accent);
-  color: #192128;
+  color: #fff;
+  background: linear-gradient(175deg, #ffffff14, transparent 65%), #050407cc;
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 #ffffff1a;
 }
-.links a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.links a:hover, .links a:focus-visible {
+  background-color: #21142d;
+  border-color: #e9d5ff;
+}
 .links svg { flex-shrink: 0; }
 .heading svg { flex-shrink: 0; }
 .heading button {
@@ -92,7 +94,7 @@
 .strip :focus-visible { outline: 3px solid var(--muted); outline-offset: 3px; }
 .viewport {
   overflow: hidden;
-  margin: 10px 0 14px;
+  margin: clamp(24px, 2.5vw, 40px) 0 0;
   mask-image: linear-gradient(to right, transparent, black 5%, black 95%, transparent);
 }
 .viewport:focus-visible { mask-image: none; }
@@ -101,7 +103,7 @@
   align-items: center;
   width: max-content;
 }
-.track { animation: employers 210s linear infinite; }
+.track { animation: employers 260s linear infinite; }
 .track[data-paused="true"] { animation-play-state: paused; }
 .track ul {
   list-style: none;
@@ -113,29 +115,36 @@
 .track li {
   display: flex;
   align-items: center;
-  width: 188px;
+  flex: none;
   justify-content: center;
-  height: 72px;
+  height: 64px;
   white-space: nowrap;
   font-weight: 650;
-  font-size: clamp(21px, 2vw, 29px);
+  font-size: clamp(21px, 1.8vw, 27px);
   letter-spacing: -.04em;
 }
-.track li span {
-  font-size: 16px;
-  line-height: 1.2;
-  white-space: normal;
-  color: #242d34;
+.track img {
+  width: auto;
+  height: auto;
+  max-width: 160px;
+  max-height: 48px;
+  object-fit: contain;
 }
-
-.track img { width: auto; height: 40px; max-width: 100%; object-fit: contain; }
-.strip .note {
-  color: var(--muted);
-  text-align: center;
+/* SVGs with only a viewBox need a definite width inside a flex item. */
+.track img[src$=".svg"] { width: 160px; }
+.track li span {
+  max-width: 9em;
+  white-space: normal;
   text-wrap: balance;
-  font-size: 14px;
-  line-height: 1.5;
-  margin: 0;
+  line-height: 1.1;
+}
+/* Compact symbols need more height than wide wordmarks. */
+.track img:is([alt="Google"], [alt="Etsy"], [alt="Adobe"], [alt="Verizon"],
+  [alt="Huge"], [alt="T-Mobile"], [alt="Ford"], [alt="Workday"]) {
+  max-height: 36px;
+}
+.track img:is([alt="Dell Technologies"], [alt="Booz Allen Hamilton"], [alt="WPP Media"]) {
+  max-width: 176px;
 }
 @keyframes employers {
   to { transform: translateX(-50%); }
@@ -143,13 +152,12 @@
 @media (max-width: 640px) {
   .heading { grid-template-columns: 1fr 42px; }
   .heading span { grid-column: 1; text-align: left; font-size: 12px; }
-  .links { gap: 4px; flex-direction: column; }
-  .links a { font-size: 15px; }
-  .links a:first-child { padding-inline: 14px; }
-  .track { animation-duration: 175s; }
-  .track li { width: 152px; }
-  .track img { height: 34px; max-width: 100%; }
-  .strip .note { font-size: 13px; }
+  .links { gap: 12px; flex-direction: column; }
+  .links a { width: min(100%, 340px); font-size: 15px; padding-inline: 10px; }
+  .strip { --gap: 44px; }
+  .track { animation-duration: 230s; }
+  .track li { height: 54px; }
+  .strip .track li img { max-height: 40px; max-width: 134px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .heading button, .track [aria-hidden="true"] { display: none; }
@@ -157,5 +165,3 @@
   .viewport { overflow-x: auto; mask-image: none; }
   .track { animation: none; }
 }
-
-.track li { background: white; padding: 0 12px; border-radius: 12px; }

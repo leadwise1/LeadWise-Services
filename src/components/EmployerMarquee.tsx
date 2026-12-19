@@ -10,15 +10,15 @@ type Employer = (typeof employers)[number];
 // Original 1x and 2x WebP sources from https://grow.google/certificates/.
 function EmployerMark({ employer }: { employer: Employer }) {
   const [failed, setFailed] = useState(false);
-  const { name, src, retina, width } = employer;
+  const { name, src, retina, width, darkSrc, useNameOnBlack } = employer;
   return (
     <li>
-      {!failed ? (
-        // Keep Google's supplied WebP density variants and original proportions.
+      {!failed && !useNameOnBlack ? (
+        // Use the employer’s alternate artwork when the Google mark needs a light surface.
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={src}
-          srcSet={src + " 1x, " + retina + " 2x"}
+          src={darkSrc ?? src}
+          srcSet={darkSrc ? undefined : src + " 1x, " + retina + " 2x"}
           width={width}
           height={48}
           alt={name}
@@ -46,6 +46,14 @@ export default function EmployerMarquee() {
         interview preparation, career support and a dedicated job board connecting
         them with employers in the Google Career Certificates Employer Consortium.
       </p>
+      <div className={styles.links}>
+        <a href="https://grow.google/certificates/">
+          Explore the Employer Consortium <ArrowUpRight aria-hidden size={18} />
+        </a>
+        <a href="https://careercircle.com/google">
+          Access CareerCircle <ArrowUpRight aria-hidden size={18} />
+        </a>
+      </div>
       <div className={styles.heading}>
         <span>Connect with 150+ top employers, including:</span>
         <button
@@ -70,18 +78,6 @@ export default function EmployerMarquee() {
           ))}
         </div>
       </div>
-      <div className={styles.links}>
-        <a href="https://grow.google/certificates/">
-          Explore the Employer Consortium <ArrowUpRight aria-hidden size={18} />
-        </a>
-        <a href="https://careercircle.com/google">
-          Access CareerCircle <ArrowUpRight aria-hidden size={18} />
-        </a>
-      </div>
-      <p className={styles.note}>
-        Employer network and career resources are provided through the Google
-        Career Certificates program and CareerCircle. Eligibility requirements apply.
-      </p>
     </section>
   );
 }

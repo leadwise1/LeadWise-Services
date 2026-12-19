@@ -556,6 +556,10 @@ export default function HomePage() {
             />
           </div>
           <div className="border-t border-white/10 pt-6 text-center text-sm w-full">
+            <p className="max-w-3xl mx-auto text-gray-400 mb-4">
+              Employer network and career resources are provided through the Google
+              Career Certificates program and CareerCircle. Eligibility requirements apply.
+            </p>
             <p>&copy; {new Date().getFullYear()} LeadWise Foundation. All rights reserved.</p>
             <p className="max-w-xl mx-auto text-xs text-gray-400 pt-2 italic">
               LeadWise Foundation | A 501(c)(3) nonprofit organization, EIN: 39-3296280.
