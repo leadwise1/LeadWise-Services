@@ -54,7 +54,9 @@ async function checkSeparate(r,expected){
  const ledger=await record(r).collection('invitation').doc('record').get();const dispatch=ledger.get('dispatchId');
  const stored=await db.collection('intel_academy_invitation_dispatches').doc(dispatch).get();assert.equal(stored.get('receipt.status'),'invitation_created');
  assert.ok(!JSON.stringify(ledger.data()).includes(learner.email));
- const raw=JSON.stringify({enrollmentKey:r.enrollmentKey,dispatchId:dispatch,organizationId:'synthetic-org',programId:'synthetic-security-path-v1',externalId:'synthetic-invite-'+dispatch,email:learner.email,fullName:'Synthetic Learner',approved:true});
+ assert.equal(ledger.get('providerInvitationId'),'synthetic-security-path-v1~'+ledger.get('externalId'));
+ assert.equal(stored.get('receipt.providerInvitationId'),ledger.get('providerInvitationId'));
+ const raw=JSON.stringify({enrollmentKey:r.enrollmentKey,dispatchId:dispatch,organizationId:'synthetic-org',programId:'synthetic-security-path-v1',externalId:ledger.get('externalId'),email:learner.email,fullName:'Synthetic Learner',approved:true});
  const sign=async(raw,timestamp=String(Date.now()),signature=invitationSignature(raw,timestamp,process.env.INTEL_V2_INVITATION_SECRET))=>fetch(academy+'/previewCourseraInvitation',{method:'POST',headers:{'x-intel-timestamp':timestamp,'x-intel-signature':signature},body:raw});
  assert.equal((await sign(raw)).status,200);assert.equal((await stats()).invitations,start.invitations+1);
  assert.equal((await sign(raw.replace('Synthetic Learner','Synthetic Other'))).status,409);
@@ -62,7 +64,10 @@ async function checkSeparate(r,expected){
  assert.equal((await sign(raw,String(Date.now()),'v1='+'0'.repeat(64))).status,401);
  pass('concurrent clicks, persisted Academy receipt, signed replay, tampering and timestamp checks; 201 means created only');
  const second=await enroll(learner,'data-analytics');assert.notEqual(second.enrollmentKey,r.enrollmentKey);
- await call(endpoint,owner,action(second));await checkSeparate(second,'created');assert.equal((await stats()).invitations,start.invitations+2);
+ await call(endpoint,owner,action(second));await checkSeparate(second,'created');
+ const secondLedger=await record(second).collection('invitation').doc('record').get();
+ assert.equal(secondLedger.get('externalId'),ledger.get('externalId'));
+ assert.notEqual(secondLedger.get('providerInvitationId'),ledger.get('providerInvitationId'));assert.equal((await stats()).invitations,start.invitations+2);
  const legacy=await record(r).get();const otherKey=randomUUID();
  await db.collection('intel_enrollments').doc(otherKey).set({...legacy.data(),enrollmentKey:otherKey,revision:0,statuses:{...legacy.get('statuses'),request:'unknown',invitation:'unknown',enrollment:'unknown',completion:'unknown'}});
  await call(endpoint,owner,{kind:'approve',enrollmentKey:otherKey,expectedRevision:0,confirmed:true},409);
@@ -104,6 +109,7 @@ async function checkSeparate(r,expected){
  await call(endpoint,owner,{kind:'manual',enrollmentKey:x.enrollmentKey,expectedRevision:current.get('revision'),providerChecked:true,evidenceRef:'SYNTHETIC_EVIDENCE'},409);
  await pending;await checkSeparate(x,'created');
  const report=await call('/api/admin/intel',owner);
+ assert.ok(!JSON.stringify(report).includes(ledger.get('externalId')));
  const keys=['baselineEmploymentStatus','employmentOutcome','enrollmentId','incomeBracket','learningStatus','program','zipCode'];
  for(const row of report.rows)assert.deepEqual(Object.keys(row).sort(),keys);
  assert.ok(!JSON.stringify(report).includes('SYNTHETIC_PRIVATE_MANUAL_EVIDENCE'));

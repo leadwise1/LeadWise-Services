@@ -8,8 +8,10 @@ import { validSyntheticSecret } from './academy-signature';
 type Db=firestore.Firestore;
 type Role={uid:string;canVerify:boolean};
 type Result='sending'|'invitation_created'|'not_sent'|'review_required'|'not_requested';
+type ReviewReason='duplicate'|'permission'|'invalid_response'|'uncertain';
+const reviewReason=(v:unknown):ReviewReason|undefined=>typeof v==='string'&&['duplicate','permission','invalid_response','uncertain'].includes(v)?v as ReviewReason:undefined;
 type Manual={recordedAt:string;authorUid:string;evidenceRef:string;providerChecked:true};
-type Ledger={status:Result;dispatchId?:string;digest?:string;approvedBy?:string;approvedAt?:string;finishedAt?:string;providerProgramId?:string;httpStatus?:number;manualAccess?:Manual};
+type Ledger={status:Result;dispatchId?:string;digest?:string;approvedBy?:string;approvedAt?:string;finishedAt?:string;providerProgramId?:string;externalId?:string;providerInvitationId?:string;httpStatus?:number;reason?:ReviewReason;manualAccess?:Manual};
 const crosswalk:Record<string,string>={'data-analytics':'synthetic-data-path-v1','google-cybersecurity-cert':'synthetic-security-path-v1','google-ai-cert':'synthetic-ai-path-v1'};
 const path='/previewCourseraInvitation';
 const base=z.object({enrollmentKey:z.string().uuid(),expectedRevision:z.number().int().nonnegative()});
@@ -25,7 +27,7 @@ const inviteEligible=(r:IntelEnrollment)=>r.statuses.request==='requested'&&r.st
 const ledgerRef=(ref:firestore.DocumentReference)=>ref.collection('invitation').doc('record');
 function safe(l:Ledger|undefined,r:IntelEnrollment){
   return {status:l?.status||'not_requested',approvedAt:l?.approvedAt||null,finishedAt:l?.finishedAt||null,manualAccess:l?.manualAccess||null,
-    httpStatus:l?.httpStatus||null,canApprove:!l&&inviteEligible(r),needsReview:Boolean(l&&stale(l)),canRecoverReceipt:Boolean(l?.dispatchId&&(l.status==='review_required'||stale(l))),canRecordManual:!l?.manualAccess&&(!l||l.status!=='sending'||stale(l))};
+    httpStatus:l?.httpStatus||null,reason:l?.reason||null,canApprove:!l&&inviteEligible(r),needsReview:Boolean(l&&stale(l)),canRecoverReceipt:Boolean(l?.dispatchId&&(l.status==='review_required'||stale(l))),canRecordManual:!l?.manualAccess&&(!l||l.status!=='sending'||stale(l))};
 }
 export async function invitationState(db:Db,key:string){
   const ref=db.collection('intel_enrollments').doc(key);
@@ -39,16 +41,18 @@ function endpoint(){
   if(!/^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/previewCourseraInvitation$/.test(url)||!validSyntheticSecret(s))throw new Error('Local Academy endpoint not configured');
   return {url,secret:s};
 }
-async function send(raw:string,config:ReturnType<typeof endpoint>):Promise<{status:Result;httpStatus?:number}>{
+async function send(raw:string,config:ReturnType<typeof endpoint>):Promise<{status:Result;httpStatus?:number;providerInvitationId?:string;reason?:ReviewReason}>{
   const timestamp=String(Date.now());
   const signature='v1='+createHmac('sha256',config.secret).update('POST\n'+path+'\n'+timestamp+'\n'+raw).digest('hex');
   try{
     const res=await fetch(config.url,{method:'POST',headers:{'content-type':'application/json','x-intel-timestamp':timestamp,'x-intel-signature':signature},body:raw,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(40000)});
     if(!res.ok)return {status:'review_required'};
     const v=await res.json();
-    if(v.status==='invitation_created'&&v.stage==='invitation'&&v.httpStatus===201)return {status:'invitation_created',httpStatus:201};
+    const expected=JSON.parse(raw);
+    if(v.status==='invitation_created'&&v.stage==='invitation'&&v.httpStatus===201&&v.providerInvitationId===expected.programId+'~'+expected.externalId)return {status:'invitation_created',httpStatus:201,providerInvitationId:v.providerInvitationId};
     if(v.status==='not_sent'&&v.stage==='authentication')return {status:'not_sent'};
-    return {status:'review_required',...(Number.isInteger(v.httpStatus)&&v.httpStatus>=100&&v.httpStatus<=599?{httpStatus:v.httpStatus}:{})};
+    const reason=reviewReason(v.reason);
+    return {status:'review_required',...(reason?{reason}:{}),...(Number.isInteger(v.httpStatus)&&v.httpStatus>=100&&v.httpStatus<=599?{httpStatus:v.httpStatus}:{})};
   }catch{return {status:'review_required'};}
 }
 export async function applyInvitation(db:Db,adminAuth:auth.Auth,role:Role,action:Action){
@@ -62,11 +66,11 @@ export async function applyInvitation(db:Db,adminAuth:auth.Auth,role:Role,action
       if(!r||!l?.dispatchId||r.revision!==action.expectedRevision||(!stale(l)&&l.status!=='review_required'))throw new IntelConflict('No recoverable dispatch');
       const stored=await tx.get(db.collection('intel_academy_invitation_dispatches').doc(l.dispatchId));
       const receipt=stored.get('receipt');
-      if(stored.get('digest')!==l.digest||stored.get('enrollmentKey')!==r.enrollmentKey||stored.get('status')!==receipt?.status)throw new IntelConflict('No verified Academy receipt; review manually');
-      const result:Result=receipt.status==='invitation_created'&&receipt.stage==='invitation'&&receipt.httpStatus===201?'invitation_created':receipt.status==='not_sent'&&receipt.stage==='authentication'?'not_sent':'review_required';
+      if(!receipt||stored.get('digest')!==l.digest||stored.get('enrollmentKey')!==r.enrollmentKey||stored.get('status')!==receipt?.status)throw new IntelConflict('No verified Academy receipt; review manually');
+      const result:Result=receipt?.status==='invitation_created'&&receipt.stage==='invitation'&&receipt.httpStatus===201&&l.externalId&&l.providerProgramId&&receipt.providerInvitationId===l.providerProgramId+'~'+l.externalId?'invitation_created':receipt?.status==='not_sent'&&receipt.stage==='authentication'?'not_sent':'review_required';
       if(result==='review_required'&&l.status==='review_required')return;
-      const finishedAt=new Date().toISOString();
-      tx.update(ledger,{status:result,finishedAt,...(result==='invitation_created'?{httpStatus:201}:{})});
+      const finishedAt=new Date().toISOString(),reason=reviewReason(receipt.reason);
+      tx.update(ledger,{status:result,finishedAt,...(reason?{reason}:{}),...(result==='invitation_created'?{httpStatus:201,providerInvitationId:receipt.providerInvitationId}:{})});
       tx.create(ref.collection('invitation_events').doc(randomUUID()),{kind:'receipt_recovered',dispatchId:l.dispatchId,authorUid:role.uid,status:result,recordedAt:finishedAt});
       const pendingOwned=r.statuses.invitation==='pending'&&r.statusObservedAt.invitation===l.approvedAt;
       const unknownOwned=r.statuses.invitation==='unknown'&&r.statusObservedAt.invitation===l.finishedAt;
@@ -115,9 +119,15 @@ export async function applyInvitation(db:Db,adminAuth:auth.Auth,role:Role,action
     const locks=[hash('uid:synthetic-org:'+providerProgramId+':'+r.uid),hash('email:synthetic-org:'+providerProgramId+':'+email)].map(id=>db.collection('intel_invitation_locks').doc(id));
     const held=await Promise.all(locks.map(l=>tx.get(l)));
     if(held.some(l=>l.exists))throw new IntelConflict('Another attempt has a dispatch; review manually');
-    const raw=JSON.stringify({enrollmentKey:r.enrollmentKey,dispatchId,organizationId:'synthetic-org',programId:providerProgramId,externalId:'synthetic-invite-'+dispatchId,email,fullName,approved:true});
+    const identityRef=db.collection('intel_provider_identities').doc(hash('coursera:synthetic-org:'+r.uid));
+    const identity=await tx.get(identityRef);
+    const externalId=identity.exists?identity.get('externalId'):'synthetic-learner-'+randomUUID();
+    if(typeof externalId!=='string'||!/^synthetic-learner-[0-9a-f-]{36}$/.test(externalId)||
+      (identity.exists&&identity.get('uid')!==r.uid))throw new IntelConflict('Provider identity requires review');
+    const raw=JSON.stringify({enrollmentKey:r.enrollmentKey,dispatchId,organizationId:'synthetic-org',programId:providerProgramId,externalId,email,fullName,approved:true});
     const digest=hash(raw);
-    tx.create(ledger,{status:'sending',dispatchId,digest,approvedAt:now,approvedBy:role.uid,providerProgramId});
+    if(!identity.exists)tx.create(identityRef,{uid:r.uid,externalId,createdAt:now});
+    tx.create(ledger,{status:'sending',dispatchId,digest,approvedAt:now,approvedBy:role.uid,providerProgramId,externalId});
     locks.forEach(l=>tx.create(l,{enrollmentKey:r.enrollmentKey,dispatchId,createdAt:now}));
     tx.create(ref.collection('invitation_events').doc(dispatchId),{kind:'approved',dispatchId,authorUid:role.uid,recordedAt:now});
     tx.update(ref,{revision:r.revision+1,'statuses.invitation':'pending','statusObservedAt.invitation':now});
