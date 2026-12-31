@@ -8,6 +8,14 @@ export INTEL_V2_SHADOW_WRITES=true INTEL_V2_REPORT_ENABLED=true INTEL_V2_ADMIN_W
 export INTEL_V2_ACADEMY_SYNC_SECRET=synthetic-test-$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")
 export INTEL_V2_INVITATION_SECRET=synthetic-test-$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")
 export INTEL_V2_ACADEMY_INVITATION_URL=http://127.0.0.1:3190/previewCourseraInvitation
+if [[ "${INTEL_BRIDGE_TEST_MODE:-}" == "1" ]]; then
+  export INTEL_ACADEMY_BRIDGE_PREVIEW=true
+  export INTEL_ACADEMY_BRIDGE_KEY=synthetic-test-$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")
+  export INTEL_ACADEMY_BRIDGE_LOCK_KEY=synthetic-test-$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")
+  export INTEL_ACADEMY_BRIDGE_URL=http://127.0.0.1:3190/previewAcademyBridge
+else
+  unset INTEL_ACADEMY_BRIDGE_PREVIEW
+fi
 export UNIFIED_ONBOARDING_ENABLED=true NEXT_PUBLIC_UNIFIED_ONBOARDING=true LEARNER_NOTIFICATIONS_ENABLED=false
 export COMMUNITY_ADMIN_EMAIL=owner@synthetic.invalid NEXT_TELEMETRY_DISABLED=1
 unset GOOGLE_APPLICATION_CREDENTIALS FIREBASE_TOKEN FIREBASE_ADMIN_SDK_CONFIG FIREBASE_CLIENT_EMAIL FIREBASE_PRIVATE_KEY RESEND_API_KEY COURSERA_CLIENT_ID COURSERA_CLIENT_SECRET
@@ -23,6 +31,10 @@ for i in $(seq 1 60); do
   if curl -s --max-time 10 http://127.0.0.1:3100/api/admin/intel >/dev/null; then break; fi
   sleep 1
 done
+if [[ "${INTEL_BRIDGE_TEST_MODE:-}" == "1" ]]; then
+  node tests/intel-bridge-http.integration.cjs
+  exit
+fi
 node tests/intel-emulator.integration.cjs
 
 if [[ -n "${INTEL_BROWSER_OUTPUT_DIR:-}" ]]; then python tests/intel-browser-local.py; fi

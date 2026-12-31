@@ -241,3 +241,21 @@ export const previewCourseraInvitation = onRequest({invoker:'private'}, async (r
     res.set('Cache-Control','private, no-store').status(result.code).json(result.body);
   }catch{res.status(503).json({error:'Review required; do not resend automatically'});}
 });
+
+// Separate Academy-owned bridge. This candidate is not callable outside emulators.
+import { bridgePreviewEnabled,firestoreBridgeStore,handleBridge,demoBindings,demoCatalog } from './academy-bridge';
+export const previewAcademyBridge=onRequest({invoker:'private'},async(req,res)=>{
+  const project=process.env.GCLOUD_PROJECT||process.env.GOOGLE_CLOUD_PROJECT||'';
+  if(process.env.FUNCTIONS_EMULATOR!=='true'||!bridgePreviewEnabled(project)||req.method!=='POST'){res.status(404).end();return;}
+  const result=await handleBridge(req.rawBody.toString('utf8'),req.header('x-intel-bridge-signature')||'',{
+    projectId:project,enabled:true,key:process.env.INTEL_ACADEMY_BRIDGE_KEY||'',lockKey:process.env.INTEL_ACADEMY_BRIDGE_LOCK_KEY||'',
+    bindings:demoBindings,catalog:demoCatalog,programIds:demoBindings.map(b=>b.programId)
+  },{store:firestoreBridgeStore(db),transport:async(url,init)=>{
+    // No evidence fabricated by the default preview; integration tests inject fixtures.
+    if(init.method==='GET'&&url.includes('/enrollmentReports?'))return {status:200,json:async()=>({elements:[],paging:{total:0}})};
+    return syntheticTransport(url,init);
+  }});
+  res.set('Cache-Control','private, no-store');
+  if(result.raw&&result.signature)res.set('x-intel-bridge-signature',result.signature).status(result.code).type('application/json').send(result.raw);
+  else res.status(result.code).end();
+});

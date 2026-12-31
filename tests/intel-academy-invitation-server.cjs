@@ -6,10 +6,31 @@ const {handleInvitation,syntheticTransport,emulatorGate}=require('../integration
 assert.ok(emulatorGate('demo-intel'));
 admin.initializeApp({projectId:'demo-intel'});
 const db=admin.firestore();
+const bridgeMode=process.env.INTEL_ACADEMY_BRIDGE_PREVIEW==='true';
+const bridgeDb=bridgeMode?admin.initializeApp({projectId:'demo-academy'},'bridge-test').firestore():null;
+const {handleBridge,firestoreBridgeStore,demoBindings,demoCatalog}=require('../integrations/leadwise-academy/functions/lib/academy-bridge.js');
 let oauth=0, invitations=0;
 http.createServer(async(req,res)=>{
   const reply=(code,body)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify(body));};
   if(req.url==='/stats'&&req.method==='GET')return reply(200,{oauth,invitations});
+  if(bridgeMode&&req.url==='/previewAcademyBridge'&&req.method==='POST'){
+    try{
+      let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>16384)return reply(413,{});}
+      const transport=async(url,opts)=>{
+        if(url.includes('/enrollmentReports?')){
+          const payload=JSON.parse(raw).payload;
+          const saved=(await bridgeDb.collection('academy_bridge_dispatches').doc(payload.dispatchId).get()).data();
+          assert.ok(saved);const q=new URL(url).searchParams,b=saved.binding;
+          assert.equal(q.get('externalId'),saved.externalId);assert.equal(q.get('programId'),b.programId);
+          return {status:200,json:async()=>({elements:[{id:saved.externalId+'~'+b.contentType+'~'+b.contentId,externalId:saved.externalId,programId:b.programId,contentId:b.contentId,contentType:b.contentType,membershipState:'MEMBER',enrolledAt:saved.createdAt,isCompleted:true,completedAt:saved.createdAt,overallProgress:100,lastActivityAt:saved.createdAt}],paging:{total:1}})};
+        }
+        if(url.endsWith('/token'))oauth++;else invitations++;
+        return syntheticTransport(url,opts);
+      };
+      const result=await handleBridge(raw,req.headers['x-intel-bridge-signature']||'',{projectId:'demo-academy',enabled:true,key:process.env.INTEL_ACADEMY_BRIDGE_KEY,lockKey:process.env.INTEL_ACADEMY_BRIDGE_LOCK_KEY,bindings:demoBindings,catalog:demoCatalog,programIds:demoBindings.map(b=>b.programId)},{store:firestoreBridgeStore(bridgeDb),transport});
+      res.writeHead(result.code,{'Content-Type':'application/json','Cache-Control':'private, no-store',...(result.signature?{'x-intel-bridge-signature':result.signature}:{})});return res.end(result.raw||'');
+    }catch{return reply(503,{error:'Synthetic bridge fixture stopped'});}
+  }
   if(req.url!=='/previewCourseraInvitation'||req.method!=='POST')return reply(404,{});
   try{
     let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>4096)return reply(413,{});}

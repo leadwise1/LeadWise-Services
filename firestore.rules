@@ -66,6 +66,12 @@ service cloud.firestore {
     match /intel_reporting_v2/{document=**} {
       allow read, write: if false;
     }
+    match /academy_bridge_dispatches/{document=**} {
+      allow read, write: if false;
+    }
+    match /academy_bridge_locks/{document=**} {
+      allow read, write: if false;
+    }
     match /intel_provider_identities/{document=**} {
       allow read, write: if false;
     }

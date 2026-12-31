@@ -95,7 +95,7 @@ export function validateCatalogBindings(bindings:CatalogBinding[],catalog:Catalo
   return new Map(bindings.map(b=>[b.courseKey,Object.freeze({...b})]));
 }
 export type LearningObservation={contentId:string;contentType:'Specialization'|'LearningPath';providerRecordId:string;
-  enrolledAt:number;completedAt?:number;progress?:number;isCompleted:boolean};
+  enrolledAt:number;completedAt?:number;progress?:number;lastActivityAt?:number;isCompleted:boolean};
 const timestamp=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;
 // Only the explicitly mapped whole credential/path and exact identity count.
 // Repeated attempts or legacy records must still be explicitly correlated by staff.
@@ -124,7 +124,8 @@ export async function getMappedLearningEvidence(target:CatalogBinding,externalId
       const progress=r.overallProgress;
       if(progress!==undefined&&(!Number.isInteger(progress)||Number(progress)<0||Number(progress)>100))throw new Error('Invalid progress');
       found.push({contentId:target.contentId,contentType:target.contentType,providerRecordId:id,enrolledAt:r.enrolledAt,isCompleted:r.isCompleted,
-        ...(r.isCompleted?{completedAt:r.completedAt as number}:{}),...(typeof progress==='number'?{progress}:{})});
+        ...(r.isCompleted?{completedAt:r.completedAt as number}:{}),...(typeof progress==='number'?{progress}:{}),
+        ...(timestamp(r.lastActivityAt)&&r.lastActivityAt>=r.enrolledAt&&r.lastActivityAt<=observedAt?{lastActivityAt:r.lastActivityAt}:{})});
       if(found.length>1)throw new Error('Ambiguous mapped enrollment; manual review');
     }
     const paging=object(response.paging);

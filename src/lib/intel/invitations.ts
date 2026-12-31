@@ -4,6 +4,7 @@ import type { firestore, auth } from 'firebase-admin';
 import { z } from 'zod';
 import { isEnrollmentKey, type IntelEnrollment } from './domain';
 import { IntelConflict } from './repository';
+import { bridgeConfig, bridgeDispatch, bridgeReceipt } from './academy-bridge-client';
 import { validSyntheticSecret } from './academy-signature';
 type Db=firestore.Firestore;
 type Role={uid:string;canVerify:boolean};
@@ -11,7 +12,7 @@ type Result='sending'|'invitation_created'|'not_sent'|'review_required'|'not_req
 type ReviewReason='duplicate'|'permission'|'invalid_response'|'uncertain';
 const reviewReason=(v:unknown):ReviewReason|undefined=>typeof v==='string'&&['duplicate','permission','invalid_response','uncertain'].includes(v)?v as ReviewReason:undefined;
 type Manual={recordedAt:string;authorUid:string;evidenceRef:string;providerChecked:true};
-type Ledger={status:Result;dispatchId?:string;digest?:string;approvedBy?:string;approvedAt?:string;finishedAt?:string;providerProgramId?:string;externalId?:string;providerInvitationId?:string;httpStatus?:number;reason?:ReviewReason;manualAccess?:Manual};
+type Ledger={status:Result;bridgeVersion?:1;dispatchId?:string;digest?:string;approvedBy?:string;approvedAt?:string;finishedAt?:string;providerProgramId?:string;externalId?:string;providerInvitationId?:string;httpStatus?:number;reason?:ReviewReason;manualAccess?:Manual};
 const crosswalk:Record<string,string>={'data-analytics':'synthetic-data-path-v1','google-cybersecurity-cert':'synthetic-security-path-v1','google-ai-cert':'synthetic-ai-path-v1'};
 const path='/previewCourseraInvitation';
 const base=z.object({enrollmentKey:z.string().uuid(),expectedRevision:z.number().int().nonnegative()});
@@ -36,12 +37,14 @@ export async function invitationState(db:Db,key:string){
   return safe(l.data() as Ledger|undefined,r.data() as IntelEnrollment);
 }
 function endpoint(){
+  if(process.env.INTEL_ACADEMY_BRIDGE_PREVIEW==='true'){bridgeConfig();return {bridgeVersion:1 as const};}
   const url=process.env.INTEL_V2_ACADEMY_INVITATION_URL||'';
   const s=process.env.INTEL_V2_INVITATION_SECRET;
   if(!/^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/previewCourseraInvitation$/.test(url)||!validSyntheticSecret(s))throw new Error('Local Academy endpoint not configured');
-  return {url,secret:s};
+  return {bridgeVersion:0 as const,url,secret:s};
 }
 async function send(raw:string,config:ReturnType<typeof endpoint>):Promise<{status:Result;httpStatus?:number;providerInvitationId?:string;reason?:ReviewReason}>{
+  if(config.bridgeVersion===1){try{return await bridgeDispatch(raw);}catch{return {status:'review_required'};}}
   const timestamp=String(Date.now());
   const signature='v1='+createHmac('sha256',config.secret).update('POST\n'+path+'\n'+timestamp+'\n'+raw).digest('hex');
   try{
@@ -59,14 +62,25 @@ export async function applyInvitation(db:Db,adminAuth:auth.Auth,role:Role,action
   if(!role.canVerify||!role.uid||!isEnrollmentKey(action.enrollmentKey))throw new Error('Verifier required');
   const ref=db.collection('intel_enrollments').doc(action.enrollmentKey), ledger=ledgerRef(ref);
   if(action.kind==='receipt'){
-    // Recover only a matching persisted Academy receipt; absolutely no provider call.
+    // Separate-project receipt recovery is a signed read-only call OUTSIDE the transaction.
+    const initial=(await ledger.get()).data() as Ledger|undefined;
+    const remote=initial?.bridgeVersion===1&&initial.dispatchId&&initial.digest&&initial.providerProgramId&&initial.externalId
+      &&(initial.status==='review_required'||stale(initial))
+      ? await bridgeReceipt({dispatchId:initial.dispatchId,approvalDigest:initial.digest,programId:initial.providerProgramId,externalId:initial.externalId})
+      : undefined;
     await db.runTransaction(async tx=>{
       const [rs,ls]=await Promise.all([tx.get(ref),tx.get(ledger)]);
       const r=rs.data() as IntelEnrollment|undefined,l=ls.data() as Ledger|undefined;
       if(!r||!l?.dispatchId||r.revision!==action.expectedRevision||(!stale(l)&&l.status!=='review_required'))throw new IntelConflict('No recoverable dispatch');
-      const stored=await tx.get(db.collection('intel_academy_invitation_dispatches').doc(l.dispatchId));
-      const receipt=stored.get('receipt');
-      if(!receipt||stored.get('digest')!==l.digest||stored.get('enrollmentKey')!==r.enrollmentKey||stored.get('status')!==receipt?.status)throw new IntelConflict('No verified Academy receipt; review manually');
+      let receipt;
+      if(l.bridgeVersion===1){
+        if(!remote||!initial||initial.dispatchId!==l.dispatchId||initial.digest!==l.digest||initial.providerProgramId!==l.providerProgramId||initial.externalId!==l.externalId)throw new IntelConflict('No verified bridge receipt; review manually');
+        receipt=remote;
+      }else{
+        const stored=await tx.get(db.collection('intel_academy_invitation_dispatches').doc(l.dispatchId));
+        receipt=stored.get('receipt');
+        if(!receipt||stored.get('digest')!==l.digest||stored.get('enrollmentKey')!==r.enrollmentKey||stored.get('status')!==receipt?.status)throw new IntelConflict('No verified Academy receipt; review manually');
+      }
       const result:Result=receipt?.status==='invitation_created'&&receipt.stage==='invitation'&&receipt.httpStatus===201&&l.externalId&&l.providerProgramId&&receipt.providerInvitationId===l.providerProgramId+'~'+l.externalId?'invitation_created':receipt?.status==='not_sent'&&receipt.stage==='authentication'?'not_sent':'review_required';
       if(result==='review_required'&&l.status==='review_required')return;
       const finishedAt=new Date().toISOString(),reason=reviewReason(receipt.reason);
@@ -127,7 +141,7 @@ export async function applyInvitation(db:Db,adminAuth:auth.Auth,role:Role,action
     const raw=JSON.stringify({enrollmentKey:r.enrollmentKey,dispatchId,organizationId:'synthetic-org',programId:providerProgramId,externalId,email,fullName,approved:true});
     const digest=hash(raw);
     if(!identity.exists)tx.create(identityRef,{uid:r.uid,externalId,createdAt:now});
-    tx.create(ledger,{status:'sending',dispatchId,digest,approvedAt:now,approvedBy:role.uid,providerProgramId,externalId});
+    tx.create(ledger,{status:'sending',dispatchId,digest,approvedAt:now,approvedBy:role.uid,providerProgramId,externalId,...(config.bridgeVersion===1?{bridgeVersion:1}:{})});
     locks.forEach(l=>tx.create(l,{enrollmentKey:r.enrollmentKey,dispatchId,createdAt:now}));
     tx.create(ref.collection('invitation_events').doc(dispatchId),{kind:'approved',dispatchId,authorUid:role.uid,recordedAt:now});
     tx.update(ref,{revision:r.revision+1,'statuses.invitation':'pending','statusObservedAt.invitation':now});

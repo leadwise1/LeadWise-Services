@@ -47,6 +47,7 @@ export const academyActionSchema = z.discriminatedUnion('kind',[
     attempt:academyAttemptSchema,evidenceRef:z.string().trim().min(1).max(500)}).strict(),
   z.object({kind:z.literal('import'),batch:academyBatchSchema}).strict(),
   z.object({kind:z.literal('outbox'),enrollmentKey:z.string().uuid()}).strict(),
+  z.object({kind:z.literal('bridge-progress'),enrollmentKey:z.string().uuid(),expectedRevision:z.number().int().nonnegative()}).strict(),
 ]);
 type Bind = Extract<z.infer<typeof academyActionSchema>,{kind:'bind'}>;
 type Link = { enrollmentKey:string; attempt:AcademyAttempt; actorUid:string; evidenceRef:string; recordedAt:string };
