@@ -40,6 +40,7 @@
   ],
   "exclude": [
     "node_modules",
-    "careerpath-finder"
+    "careerpath-finder",
+    "integrations/leadwise-academy"
   ]
 }

@@ -52,6 +52,36 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // INTEL V2 CANDIDATE: ONLY SERVER ADMIN SDK, including all nested paths.
+    // Do not deploy until confirmed live-rule comparison and compatibility tests.
+    match /intel_enrollments/{document=**} {
+      allow read, write: if false;
+    }
+    match /intel_enrollment_sources/{document=**} {
+      allow read, write: if false;
+    }
+    match /intel_reporting_ids/{document=**} {
+      allow read, write: if false;
+    }
+    match /intel_reporting_v2/{document=**} {
+      allow read, write: if false;
+    }
+    match /intel_invitation_locks/{document=**} {
+      allow read, write: if false;
+    }
+    match /intel_academy_invitation_dispatches/{document=**} {
+      allow read, write: if false;
+    }
+    match /intel_academy_links/{document=**} {
+      allow read, write: if false;
+    }
+    match /intel_review_queue/{document=**} {
+      allow read, write: if false;
+    }
+    match /intel_migration_runs/{document=**} {
+      allow read, write: if false;
+    }
+
     // =====================================================
     // DEFAULT DENY
     // =====================================================

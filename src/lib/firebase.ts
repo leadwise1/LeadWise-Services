@@ -1,12 +1,19 @@
 import { initializeApp, getApps } from "firebase/app";
-import { initializeFirestore } from "firebase/firestore";
-import { getAuth } from "firebase/auth";
+import { initializeFirestore, connectFirestoreEmulator } from "firebase/firestore";
+import { getAuth, connectAuthEmulator } from "firebase/auth";
 
 if (!process.env.NEXT_PUBLIC_FIREBASE_API_KEY) {
   console.warn("Firebase Warning: NEXT_PUBLIC_FIREBASE_API_KEY is missing. Features requiring Firebase will not work.");
 }
 
-const firebaseConfig = {
+// An explicitly enabled local Intel preview never initializes a production Firebase app.
+const localProject = process.env.NEXT_PUBLIC_INTEL_V2_LOCAL_PROJECT;
+const localDemo = Boolean(localProject && /^demo-[a-z0-9-]+$/.test(localProject));
+if (localProject && !localDemo) throw new Error('Intel preview project must be demo-only.');
+const firebaseConfig = localDemo ? {
+  apiKey: 'demo-only', authDomain: localProject + '.firebaseapp.com', projectId: localProject,
+  appId: 'demo:local:intel',
+} : {
   // Use a placeholder if the key is missing to satisfy initializeApp during build time
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "AIzaSy_BUILD_TIME_PLACEHOLDER",
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "leadwise-services-rule.firebaseapp.com",
@@ -27,5 +34,11 @@ const db = initializeFirestore(app, {
 });
 
 const auth = getAuth(app);
+if (localDemo && typeof window !== 'undefined') {
+  if (!['localhost','127.0.0.1'].includes(window.location.hostname) || app.options.projectId !== localProject)
+    throw new Error('Intel local preview requires loopback and a demo Firebase project.');
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+}
 
 export { db, auth, app };

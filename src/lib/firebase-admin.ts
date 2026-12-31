@@ -13,7 +13,17 @@ try {
     const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
     const privateKey = process.env.FIREBASE_PRIVATE_KEY;
 
-    if (configString || (clientEmail && privateKey)) {
+    const demoProject = process.env.INTEL_V2_EXPECTED_PROJECT_ID;
+    const localEmulator = /^demo-[a-z0-9-]+$/.test(demoProject || '') &&
+      /^(?:127\.0\.0\.1|localhost):\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST || '') &&
+      /^(?:127\.0\.0\.1|localhost):\d+$/.test(process.env.FIREBASE_AUTH_EMULATOR_HOST || '');
+    if (localEmulator) {
+      admin.initializeApp({ projectId: demoProject });
+      admin.firestore().settings({ ignoreUndefinedProperties: true });
+    } else if (process.env.INTEL_V2_SHADOW_WRITES === 'true' || process.env.INTEL_V2_REPORT_ENABLED === 'true' || process.env.INTEL_V2_ADMIN_WRITES === 'true' || process.env.INTEL_V2_ACADEMY_ENABLED === 'true' || process.env.INTEL_V2_ACADEMY_SYNC_ENABLED === 'true' || process.env.INTEL_V2_INVITATIONS_ENABLED === 'true') {
+      // A candidate flag may never initialize a live Admin credential.
+      console.warn('Intel v2 requires both local emulators and a demo project.');
+    } else if (configString || (clientEmail && privateKey)) {
       // Handle potentially escaped JSON from environment variables
       const serviceAccount = configString 
         ? JSON.parse(configString.trim()) 

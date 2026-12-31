@@ -5,7 +5,7 @@ import { Resend } from 'resend';
 
 // The durable outbox survives notification failures. Do not enable delivery in test previews.
 export async function notifyEnrollment(uid: string, courseId: string) {
-  if (!adminDb || process.env.LEARNER_NOTIFICATIONS_ENABLED !== 'true' || !process.env.RESEND_API_KEY) return;
+  if (process.env.FIRESTORE_EMULATOR_HOST || !adminDb || process.env.LEARNER_NOTIFICATIONS_ENABLED !== 'true' || !process.env.RESEND_API_KEY) return;
   const eventId = createHash('sha256').update(uid + ':' + courseId).digest('hex');
   const ref = adminDb.collection('learner_enrollment_outbox').doc(eventId);
   try {

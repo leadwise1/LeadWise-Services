@@ -219,7 +219,7 @@ export async function POST(req: NextRequest) {
     const resendKey = process.env.RESEND_API_KEY;
     const notifyEmail = process.env.NOTIFY_EMAIL ?? "mentor@letsleadwise.org";
 
-    if (resendKey) {
+    if (resendKey && !process.env.FIRESTORE_EMULATOR_HOST) {
       try {
         const resend = new Resend(resendKey);
         const fromAddress = process.env.RESEND_FROM_EMAIL ?? "enrollments@letsleadwise.org";

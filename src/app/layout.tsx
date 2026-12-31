@@ -45,9 +45,11 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const localIntel = /^demo-[a-z0-9-]+$/.test(process.env.NEXT_PUBLIC_INTEL_V2_LOCAL_PROJECT || "");
   return (
     <html lang="en">
       <head>
+        {!localIntel && <>
         {/* Google Analytics / Ad Grant Tag */}
         <Script
           src="https://www.googletagmanager.com/gtag/js?id=AW-17987808548"
@@ -73,20 +75,21 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           `}
         </Script>
 
+        </>}
         {/* Fonts, meta tags, etc. */}
       </head>
       <body>
         {/* Google Tag Manager (noscript) */}
-        <noscript>
+        {!localIntel && <noscript>
           <iframe
             src="https://www.googletagmanager.com/ns.html?id=GTM-5TMRPFMF"
             height="0"
             width="0"
             style={{ display: "none", visibility: "hidden" }}
           />
-        </noscript>
+        </noscript>}
         {children}
-        <Analytics />
+        {!localIntel && <Analytics />}
       </body>
     </html>
   )

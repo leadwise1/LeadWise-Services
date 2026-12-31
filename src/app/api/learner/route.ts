@@ -96,6 +96,9 @@ export async function POST(req: NextRequest) {
   const accountRef = db.collection('learner_accounts').doc(user!.uid);
   const legacyRef = db.collection('users').doc(legacyId(email!)).collection('profile').doc('intake');
   try {
+    const intel = process.env.INTEL_V2_SHADOW_WRITES === 'true'
+      && (await import('@/lib/intel/authorization')).intelFlag('INTEL_V2_SHADOW_WRITES')
+      ? await import('@/lib/intel/repository') : null;
     const result = await db.runTransaction(async tx => {
       const [account, legacy] = await Promise.all([tx.get(accountRef), tx.get(legacyRef)]);
       const old = legacy.data();
@@ -110,6 +113,21 @@ export async function POST(req: NextRequest) {
       const enrollmentRef = accountRef.collection('enrollments').doc(courseId);
       const enrollment = await tx.get(enrollmentRef);
       const now = new Date().toISOString();
+      // Resolve every additional Intel/outbox read before any write in this transaction.
+      const historical = claim || (legacy.exists && old?.courseId === courseId);
+      const eventId = createHash('sha256').update(user!.uid + ':' + courseId).digest('hex');
+      const outboxRef = db.collection('learner_enrollment_outbox').doc(eventId);
+      const oldOutbox = intel && !enrollment.exists && !claim ? await tx.get(outboxRef) : null;
+      const draft = intel && !enrollment.exists && COURSES.some(c => c.id === courseId)
+        ? await intel.prepareEnrollment(db, tx, {
+          source: 'learner_accounts/' + user!.uid + '/enrollments/' + courseId,
+          uid: user!.uid, programKey: courseId,
+          baseline: historical ? old || {} : intake,
+          requestedAt: historical ? (typeof old?.enrolledAt === 'string' ? old.enrolledAt : null) : now,
+          now, requestKind: historical ? 'legacy_claim' : 'new',
+          rawLegacyStatus: historical ? old?.status : null,
+          notificationEventId: !claim && !oldOutbox?.exists ? eventId : undefined,
+        }) : null;
       if (!account.exists) tx.set(accountRef, {
         uid: user!.uid, email, legacyParticipantId: legacyRef.parent.parent!.id,
         displayName: intake.firstName, intakeComplete: true, communityMember: true,
@@ -122,10 +140,10 @@ export async function POST(req: NextRequest) {
       if (!enrollment.exists) {
         const status = legacy.exists && old?.courseId === courseId ? old.status || 'Pending' : 'Pending';
         tx.set(enrollmentRef, { courseId, courseTitle, status, requestedAt: now });
-        if (!claim) {
+        if (!claim && !oldOutbox?.exists) {
           // Transactional outbox; no email or external-provider action runs in a transaction.
-          const eventId = createHash('sha256').update(user!.uid + ':' + courseId).digest('hex');
-          tx.set(db.collection('learner_enrollment_outbox').doc(eventId), {
+          tx.set(outboxRef, {
+            ...(draft?.created ? { intelEnrollmentKey: draft.record.enrollmentKey } : {}),
             uid: user!.uid, courseId, courseTitle, email,
             firstName: intake.firstName, lastName: intake.lastName,
             status: 'Pending', createdAt: now,
@@ -147,6 +165,7 @@ export async function POST(req: NextRequest) {
           lmiVerified: ['0-25k', '25-50k'].includes(intake.householdIncome),
         });
       }
+      draft?.write();
       return { success: true, next: '/forum', alreadySubmitted: enrollment.exists };
     });
     if ('conflict' in result) return reply({ error: 'This record needs a staff review before linking. Contact mentor@letsleadwise.org.' }, 409);

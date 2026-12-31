@@ -1,0 +1,19 @@
+// User-supplied Dec 30 snapshot; formatting reconstructed from recovered flattened text.
+// Reference only, not independently verified against active release; do NOT deploy.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /artifacts/leadwise-web/users/{userId}/profile/intake {
+      allow read: if request.auth != null && (request.auth.uid == userId || request.auth.uid == "SJZjDTO19IbOC5wxFleA7koMITx1");
+      allow create, update: if request.auth != null && request.auth.uid == userId;
+      allow delete: if false;
+    }
+    match /learner_intakes/{intakeId} {
+      allow create: if true;
+      allow read, update, delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
