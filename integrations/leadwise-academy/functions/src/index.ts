@@ -259,3 +259,15 @@ export const previewAcademyBridge=onRequest({invoker:'private'},async(req,res)=>
   if(result.raw&&result.signature)res.set('x-intel-bridge-signature',result.signature).status(result.code).type('application/json').send(result.raw);
   else res.status(result.code).end();
 });
+
+// Separate, private keyless identity probe. No Firestore, catalog or Coursera operation.
+import { probeConfig,handleIdentityProbe } from './production-identity';
+export const academyIdentityProbe=onRequest({region:'us-south1',invoker:'private'},async(req,res)=>{
+  res.set('Cache-Control','private, no-store');
+  if(req.method!=='POST'){res.status(405).end();return;}
+  try{
+    const config=probeConfig(process.env.GCLOUD_PROJECT||process.env.GOOGLE_CLOUD_PROJECT||'');
+    const result=await handleIdentityProbe(req.rawBody.toString('utf8'),req.header('Authorization')||'',config,fetch);
+    res.status(result.code).json(result.body);
+  }catch{res.status(404).end();}
+});
