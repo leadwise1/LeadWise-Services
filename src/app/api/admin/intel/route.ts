@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { admin, adminDb, adminAuth } from '@/lib/firebase-admin';
-import { authorizeIntel, intelFlag, intelReleaseFlag, intelProductionFlag } from '@/lib/intel/authorization';
+import { authorizeIntel, intelFlag, intelReleaseFlag, intelProductionFlag, intelProspectiveCutover } from '@/lib/intel/authorization';
 import { isEnrollmentKey, isReportingId, programLabel, outcomeTypes, incomeBands, safeProjection, type IntelEnrollment, type ReportRow } from '@/lib/intel/domain';
 import { applyAdminAction, IntelConflict } from '@/lib/intel/repository';
 
@@ -97,7 +97,7 @@ export async function GET(req: NextRequest) {
       const docs = snapshot.docs.slice(0,pageSize);
       const nextCursor = snapshot.docs.length > pageSize ? docs.at(-1)?.id ?? null : null;
       const rows = docs.map(doc => safeProjection(doc.data() as Partial<ReportRow>,doc.id)).filter(Boolean);
-      return reply({ rows, nextCursor });
+      return reply({ rows, nextCursor, cutoverAt:intelProspectiveCutover('INTEL_PRODUCTION_REPORT_ENABLED') });
     }
     if(view === 'history') {
       const key = req.nextUrl.searchParams.get('enrollmentKey');

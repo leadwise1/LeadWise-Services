@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { adminDb, adminAuth, admin } from '@/lib/firebase-admin';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import {includeEnrollmentAttempt} from '@/lib/intel/flags';
 
 export const runtime = 'nodejs';
 const intakeSchema = z.object({
@@ -96,9 +97,11 @@ export async function POST(req: NextRequest) {
   const accountRef = db.collection('learner_accounts').doc(user!.uid);
   const legacyRef = db.collection('users').doc(legacyId(email!)).collection('profile').doc('intake');
   try {
-    const intel = (process.env.INTEL_V2_SHADOW_WRITES === 'true'||process.env.INTEL_PRODUCTION_SHADOW_WRITES==='true')
-      && (await import('@/lib/intel/authorization')).intelReleaseFlag('INTEL_V2_SHADOW_WRITES')
+    const intelAccess = (process.env.INTEL_V2_SHADOW_WRITES === 'true'||process.env.INTEL_PRODUCTION_SHADOW_WRITES==='true')
+      ? await import('@/lib/intel/authorization') : null;
+    const intel = intelAccess?.intelReleaseFlag('INTEL_V2_SHADOW_WRITES')
       ? await import('@/lib/intel/repository') : null;
+    const cutover = intel ? intelAccess!.intelProspectiveCutover('INTEL_PRODUCTION_SHADOW_WRITES') : null;
     const result = await db.runTransaction(async tx => {
       const [account, legacy] = await Promise.all([tx.get(accountRef), tx.get(legacyRef)]);
       const old = legacy.data();
@@ -118,7 +121,8 @@ export async function POST(req: NextRequest) {
       const eventId = createHash('sha256').update(user!.uid + ':' + courseId).digest('hex');
       const outboxRef = db.collection('learner_enrollment_outbox').doc(eventId);
       const oldOutbox = intel && !enrollment.exists && !claim ? await tx.get(outboxRef) : null;
-      const draft = intel && !enrollment.exists && COURSES.some(c => c.id === courseId)
+      const draft = intel && includeEnrollmentAttempt(cutover,{now,historical,existingEnrollment:enrollment.exists,existingOutbox:oldOutbox?.exists===true})
+        && COURSES.some(c => c.id === courseId)
         ? await intel.prepareEnrollment(db, tx, {
           source: 'learner_accounts/' + user!.uid + '/enrollments/' + courseId,
           uid: user!.uid, programKey: courseId,

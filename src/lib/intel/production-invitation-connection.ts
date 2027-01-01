@@ -1,6 +1,7 @@
 // Server-only connection. Production flags and independently verified WIF are
 // required; nothing in request JSON can select the project or allocation.
 import {createHmac} from 'node:crypto';
+import {approvedReleaseScope} from './flags';
 import {productionBridgeFederation} from '../../../integrations/leadwise-academy/functions/src/production-identity';
 import {approvedBinding,reviewedRuntimeMappings,organizationId} from '../../../integrations/leadwise-academy/functions/src/verified-catalog';
 import {makeMappedApproval,approvalDigest,validateMappedReceipt} from '../../../integrations/leadwise-academy/functions/src/production-bridge';
@@ -8,7 +9,7 @@ import {callMappedAcademy} from './academy-mapped-client';
 
 export function productionInvitationRoute(project:string,env:NodeJS.ProcessEnv=process.env){
   try{
-    if(env.VERCEL!=='1'||env.INTEL_PRODUCTION_INVITATION_ROUTE_ENABLED!=='true'||env.INTEL_PRODUCTION_RECONCILIATION_APPROVED!=='true')return false;
+    if(env.VERCEL!=='1'||env.INTEL_PRODUCTION_INVITATION_ROUTE_ENABLED!=='true'||!approvedReleaseScope(env))return false;
     productionBridgeFederation(project,env);
     reviewedRuntimeMappings(env);
     return /^[A-Za-z0-9_-]{43,128}$/.test(env.INTEL_SERVICES_INVITATION_LOCK_KEY||'')&&!env.INTEL_SERVICES_INVITATION_LOCK_KEY?.startsWith('synthetic-test-');

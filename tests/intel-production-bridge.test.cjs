@@ -408,3 +408,13 @@ test('production progress: rejects stale revision, unauthorized actor, changed p
  x.store.get(x.ledger).status='review_required';
  await assert.rejects(x.sync());
 });
+
+test('prospective approval bridge requires a real cutover and keeps live invite switch independent',()=>{
+ const x=ledgerFixture();
+ const env={...x.f.env,INTEL_PRODUCTION_RECONCILIATION_APPROVED:'false',INTEL_PRODUCTION_SCOPE:'prospective',INTEL_PRODUCTION_PROSPECTIVE_APPROVED:'true',INTEL_PRODUCTION_CUTOVER_AT:new Date(Date.now()-1000).toISOString(),INTEL_ACADEMY_LIVE_INVITATIONS_ENABLED:'false'};
+ assert.equal(productionInvitationRoute(servicesProject,env),true);
+ assert.equal(productionInvitationConnection(servicesProject,async()=>token(Date.now()),env,x.f.deps.identityTransport).dispatchEnabled,false);
+ for(const extra of [{INTEL_PRODUCTION_PROSPECTIVE_APPROVED:'false'},{INTEL_PRODUCTION_RECONCILIATION_APPROVED:'true'},{INTEL_PRODUCTION_CUTOVER_AT:new Date(Date.now()+60000).toISOString()},{INTEL_PRODUCTION_INVITATION_ROUTE_ENABLED:'false'},{VERCEL_ENV:'preview'}])
+   assert.equal(productionInvitationRoute(servicesProject,{...env,...extra}),false);
+ assert.equal(x.f.calls.length,0);
+});

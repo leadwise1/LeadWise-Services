@@ -5,6 +5,8 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const records = new Map();
 let failTransaction = false;
+let capturedDrafts = [];
+let cutoverAt = null;
 function ref(key) {
   return { key, id: key.split('/').at(-1), parent: { parent: { id: key.split('/').at(-3) } },
     collection: name => collection(key + '/' + name),
@@ -30,6 +32,13 @@ const source = ts.transpileModule(fs.readFileSync('src/app/api/learner/route.ts'
 vm.runInNewContext(source, {
   exports: exportsObject, process: { env: environment },
   require: name => {
+    if (name === '@/lib/intel/flags') return require('../src/lib/intel/flags.ts');
+    if (name === '@/lib/intel/authorization') return {intelReleaseFlag:()=>environment.INTEL_PRODUCTION_SHADOW_WRITES==='true',intelProspectiveCutover:()=>cutoverAt};
+    if (name === '@/lib/intel/repository') return {prepareEnrollment:async (_db,tx,input)=>{
+      capturedDrafts.push(input);
+      const enrollmentKey='synthetic-'+input.programKey;
+      return {created:true,record:{enrollmentKey},write:()=>tx.set(ref('intel_enrollments/'+enrollmentKey),input)};
+    }};
     if (name === '@/lib/course-catalog') return { COURSES: [{id:'google-ai-cert',title:'Google AI Professional Certificate'},{id:'data-analytics',title:'Google Data Analytics Professional Certificate'},{id:'google-prompting-essentials',title:'Google Prompting Essentials Specialization'}] };
     if (name === 'next/server') return { NextResponse: { json: (data, options) => ({ data, ...options }) } };
     if (name === '@/lib/learner-notifications') return { notifyEnrollment: async () => {} };
@@ -49,7 +58,7 @@ const intake = { firstName: 'Example', lastName: 'Learner', email: 'a+b@example.
  householdIncome: '25-50k', employmentStatus: 'Employed', consent: true,
  courseId: 'google-ai-cert', courseTitle: 'Google AI' };
 const legacyPath = 'users/a_b_example_org/profile/intake';
-beforeEach(() => { records.clear(); failTransaction = false; environment.UNIFIED_ONBOARDING_ENABLED = 'true'; });
+beforeEach(() => { records.clear(); failTransaction = false; capturedDrafts=[];cutoverAt=null;delete environment.INTEL_PRODUCTION_SHADOW_WRITES;environment.UNIFIED_ONBOARDING_ENABLED = 'true'; });
 test('flag off fails closed without writes', async () => {
  environment.UNIFIED_ONBOARDING_ENABLED = 'false';
  assert.equal((await exportsObject.POST(request(intake))).status, 404); assert.equal(records.size, 0);
@@ -173,4 +182,42 @@ test('saved intake is returned only for an explicitly requested authenticated se
  assert.equal((await exportsObject.GET(req)).data.intake, null);
  const guest = request(null, null); guest.nextUrl = req.nextUrl;
  assert.equal((await exportsObject.GET(guest)).status, 401);
+});
+
+function prospective(){
+  environment.INTEL_PRODUCTION_SHADOW_WRITES='true';
+  // Derive a test boundary from current time so the test is repeatable on any test date.
+  cutoverAt=new Date(Date.now()-60000).toISOString();
+}
+test('prospective cutover preserves historical claims, creates a new program record, and does not duplicate retries',async()=>{
+  prospective();
+  const old={...intake,status:'Enrolled',enrolledAt:'2026-10-01'};
+  records.set(legacyPath,old);
+  records.set('learner_intakes/old',{historical:true});
+  assert.equal((await exportsObject.POST(request({claimExisting:true}))).status,200);
+  assert.equal(capturedDrafts.length,0);
+  assert.equal((await exportsObject.POST(request({...intake,courseId:'data-analytics'}))).status,200);
+  assert.equal(capturedDrafts.length,1);
+  assert.equal(capturedDrafts[0].requestKind,'new');
+  assert.equal(capturedDrafts[0].programKey,'data-analytics');
+  assert.equal(capturedDrafts[0].requestedAt>=cutoverAt,true);
+  assert.equal((await exportsObject.POST(request({...intake,courseId:'data-analytics'}))).data.alreadySubmitted,true);
+  assert.equal(capturedDrafts.length,1);
+  assert.deepEqual(records.get(legacyPath),old);
+  assert.equal(records.get('learner_intakes/old').historical,true);
+});
+test('prospective cutover excludes already-requested course and orphan notification history',async()=>{
+  prospective();
+  await exportsObject.POST(request({joinCommunity:true}));
+  const old={...intake,status:'Enrolled',enrolledAt:'2026-10-01'};
+  records.set(legacyPath,old);
+  assert.equal((await exportsObject.POST(request(intake))).status,200);
+  assert.equal(capturedDrafts.length,0);
+  const {createHash}=require('node:crypto');
+  const path='learner_enrollment_outbox/'+createHash('sha256').update('learner:data-analytics').digest('hex');
+  records.set(path,{status:'Sent',createdAt:'2026-10-01',courseId:'data-analytics'});
+  const prior=records.get(path);
+  assert.equal((await exportsObject.POST(request({...intake,courseId:'data-analytics'}))).status,200);
+  assert.equal(capturedDrafts.length,0);
+  assert.deepEqual(records.get(path),prior);
 });

@@ -23,6 +23,7 @@ export default function IntelAdmin() {
   const [signedIn,setSignedIn] = useState(false), [mode,setMode] = useState<Mode>('report');
   const [report,setReport] = useState<ReportRow[]>([]), [ledger,setLedger] = useState<PrivateRow[]>([]);
   const [month,setMonth]=useState(''), [income,setIncome]=useState('');
+  const [cutoverAt,setCutoverAt]=useState<string|null>(null);
   const [emailInput,setEmailInput]=useState(''), [searchEmail,setSearchEmail]=useState('');
   const [searchIdentity,setSearchIdentity]=useState<Identity|null>(null), [selectedIdentity,setSelectedIdentity]=useState<Identity|null>(null);
   const [selected,setSelected] = useState<PrivateRow|null>(null), [notes,setNotes] = useState<Note[]>([]);
@@ -59,7 +60,7 @@ export default function IntelAdmin() {
       if(epoch!==generation.current)return;
       if(next==='private'&&email)setSearchIdentity(data.identity);
       if(epoch !== generation.current)return;
-      if(next==='report') setReport(prev=>page?[...prev,...data.rows]:data.rows);
+      if(next==='report') {setReport(prev=>page?[...prev,...data.rows]:data.rows);setCutoverAt(data.cutoverAt??null);}
       else {setLedger(prev=>page?[...prev,...data.rows]:data.rows);setCanWrite(data.canWrite);setCanVerify(data.canVerify);}
       setCursor(data.nextCursor);
     } catch(e){if(epoch===generation.current)setError(e instanceof Error?e.message:'Unable to load Intel.');}
@@ -126,7 +127,7 @@ export default function IntelAdmin() {
         <p className="intel-print-only">LeadWise Foundation · {demo?'Synthetic preview — not actual learner data':'Restricted beneficiary demographic report'}</p>
         <div className="intel-section-heading"><div><h2>Beneficiary Demographic &amp; Equity Audit</h2><p>Enrollment-level reporting · Request month (UTC): {month||'All dates'} · Income: {income||'All brackets'}{cursor?' · More records available':''}</p></div><button className="intel-button primary intel-no-print" disabled={busy||Boolean(error)||Boolean(cursor)} onClick={()=>window.print()}><Printer size={17}/> Print / PDF</button></div>
         <div className="intel-metrics intel-no-print">{loadedMetrics.map(([name,count])=><div className="intel-panel intel-metric" key={name}><span>{name}</span><strong>{count}</strong><small>{cursor?'Loaded records only':'Filtered records'}</small></div>)}</div>
-        <div className="intel-notice"><ShieldCheck size={18}/><p>Restricted, pseudonymized report. Not for public release. Unreconciled historical records are excluded pending review; zero rows is not zero learners.</p></div>
+        <div className="intel-notice"><ShieldCheck size={18}/><p>Restricted, pseudonymized report. Not for public release. {cutoverAt ? 'Prospective intake from '+cutoverAt+' (UTC). Earlier records remain in the historical ledger; this is not a lifetime beneficiary total.' : 'Unreconciled historical records are excluded pending review; zero rows is not zero learners.'}</p></div>
         <div className="intel-panel intel-table-wrap"><table className="intel-table"><thead><tr>{['Enrollment ID','ZIP','Income bracket','Baseline employment','Program','Learning status','Employment outcome'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>
           {report.map(row=><tr key={row.enrollmentId}><td className="intel-id">{row.enrollmentId}</td><td>{row.zipCode}</td><td>{row.incomeBracket}</td><td>{labelStatus(row.baselineEmploymentStatus)}</td><td className="intel-program">{row.program}</td><td><span className={'intel-chip '+(row.learningStatus==='completed'?'good':'')}>{labelStatus(row.learningStatus)}</span></td><td>{labelStatus(row.employmentOutcome.type)}<small className="intel-meta">{labelStatus(row.employmentOutcome.verificationStatus)}</small></td></tr>)}
         </tbody></table>{!busy&&!report.length&&<p className="intel-empty">No matching enrollment records.</p>}</div>

@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { admin, adminAuth } from '@/lib/firebase-admin';
-import { intelMode, intelProductionMode, type ReleaseFlag } from './flags';
+import { intelMode, intelProductionMode, prospectiveCutover, type ReleaseFlag } from './flags';
 
 export function intelFlag(flag: Parameters<typeof intelMode>[0]) {
   return admin.apps.length > 0 && intelMode(flag, admin.app().options.projectId);
@@ -26,4 +26,9 @@ export function intelProductionFlag(flag:ReleaseFlag) {
 export function intelReleaseFlag(flag:'INTEL_V2_REPORT_ENABLED'|'INTEL_V2_ADMIN_WRITES'|'INTEL_V2_SHADOW_WRITES'){
   const live={'INTEL_V2_REPORT_ENABLED':'INTEL_PRODUCTION_REPORT_ENABLED','INTEL_V2_ADMIN_WRITES':'INTEL_PRODUCTION_ADMIN_WRITES','INTEL_V2_SHADOW_WRITES':'INTEL_PRODUCTION_SHADOW_WRITES'} as const;
   return intelFlag(flag)||intelProductionFlag(live[flag]);
+}
+
+// Return the active server-side cutoff only after the corresponding release gate passes.
+export function intelProspectiveCutover(flag:ReleaseFlag){
+  return intelProductionFlag(flag)?prospectiveCutover():null;
 }
