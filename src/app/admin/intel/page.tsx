@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { auth } from '@/lib/firebase';
+import { auth, app } from '@/lib/firebase';
 import Link from 'next/link';
 import { ShieldCheck, FileText, Search, Printer, ArrowLeft, ChevronRight, LogOut, LockKeyhole, ClipboardList } from 'lucide-react';
 import AcademyPanel from './academy-panel';
@@ -17,6 +17,7 @@ type Filters = {month:string;income:string};
 const labelStatus = (s:string) => s.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
 const outcomes = ['still_seeking','hired','retained','promoted','self_employed','not_seeking','unknown'];
 const demo = process.env.NEXT_PUBLIC_INTEL_V2_LOCAL_PROJECT?.startsWith('demo-');
+const production = !demo && process.env.NEXT_PUBLIC_INTEL_PRODUCTION_DASHBOARD==='true' && app.options.projectId==='leadwise-services-rule';
 
 export default function IntelAdmin() {
   const [signedIn,setSignedIn] = useState(false), [mode,setMode] = useState<Mode>('report');
@@ -80,7 +81,7 @@ export default function IntelAdmin() {
     finally{if(n===noteGeneration.current&&g===generation.current)setBusy(false);}
   }
   useEffect(()=>{
-    if(!demo)return;
+    if(!demo&&!production)return;
     return onAuthStateChanged(auth,user=>{
       generation.current++;noteGeneration.current++;
       setSignedIn(Boolean(user&&!user.isAnonymous));setCanWrite(false);setCanVerify(false);setAcademyEnabled(false);setInvitationEnabled(false);setBusy(false);setReport([]);setLedger([]);setSelected(null);setSelectedIdentity(null);setSearchIdentity(null);setSearchEmail('');setEmailInput('');setMonth('');setIncome('');setNotes([]);setCursor(null);setNoteCursor(null);setDay('');setBody('');setOutcome('');setNoteId('');setReason('');setEvidence('');setStatusProof('');setObserved('');setProgramScope(false);setCorrectionReason('');setVerificationEvidenceType('staff_review');setError('');
@@ -106,15 +107,15 @@ export default function IntelAdmin() {
   const box='intel-input';
   const loadedMetrics = [ ['Enrollment records',report.length], ['Confirmed enrollments',report.filter(r=>['enrolled_not_started','in_progress','completed'].includes(r.learningStatus)).length], ['Completed programs',report.filter(r=>r.learningStatus==='completed').length], ['Verified employment outcomes',report.filter(r=>r.employmentOutcome.verificationStatus==='verified'&&['hired','retained','promoted','self_employed'].includes(r.employmentOutcome.type)).length] ] as const;
   const needsCorrection = Boolean(selected && ((stage==='completion'&&selected.statuses.completion==='completed'&&value!=='completed') || (stage==='enrollment'&&selected.statuses.enrollment==='confirmed'&&!['confirmed','withdrawn'].includes(value))));
-  if(!demo) return <main className="p-8"><Link href="/admin">Back to admin</Link><p>Intel v2 preview is disabled.</p></main>;
+  if(!demo&&!production) return <main className="p-8"><Link href="/admin">Back to admin</Link><p>Intel v2 is disabled.</p></main>;
   return <main className="intel-shell">
     <div className="intel-wrap">
     <header className="intel-header intel-no-print">
       <Link href="/admin" className="intel-back"><ArrowLeft size={17}/> Existing admin</Link>
       <div className="intel-brand"><span className="intel-brand-icon"><ShieldCheck size={26}/></span><div><h1>LeadWise Intel</h1><p>Enrollment &amp; economic mobility</p></div></div>
-      <div className="intel-header-right"><span className="intel-chip demo">Isolated preview</span>{signedIn&&<button className="intel-button secondary" onClick={()=>signOut(auth)}><LogOut size={16}/> Sign out</button>}</div>
+      <div className="intel-header-right"><span className="intel-chip demo">{demo?'Isolated preview':'Restricted admin'}</span>{signedIn&&<button className="intel-button secondary" onClick={()=>signOut(auth)}><LogOut size={16}/> Sign out</button>}</div>
     </header>
-    {!signedIn?<section className="intel-panel intel-signin intel-no-print"><LockKeyhole size={30}/><h2>Administrator access</h2><p>Sign in with an authorized synthetic Google account to validate the private dashboard.</p><button className="intel-button primary" onClick={()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(()=>setError('Sign in did not finish.'))}>Sign in with Google</button></section>:<>
+    {!signedIn?<section className="intel-panel intel-signin intel-no-print"><LockKeyhole size={30}/><h2>Administrator access</h2><p>{demo?'Sign in with an authorized synthetic Google account to validate the private dashboard.':'Sign in with your authorized Google administrator account.'}</p><button className="intel-button primary" onClick={()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(()=>setError('Sign in did not finish.'))}>Sign in with Google</button></section>:<>
       <div className="intel-tabs intel-no-print" role="group" aria-label="Intel view"><button aria-pressed={mode==='report'} disabled={busy||mode==='report'} onClick={()=>{setMode('report');setSearchEmail('');setEmailInput('');void load('report',null,{month,income},'');}}><FileText size={18}/> LMI report</button><button aria-pressed={mode==='private'} disabled={busy||mode==='private'} onClick={()=>{setMode('private');void load('private',null,{month,income},'');}}><ClipboardList size={18}/> Private impact ledger</button></div>
       <div className="intel-filters intel-panel intel-no-print">
         <label>Enrollment request month<input type="month" value={month} disabled={busy} className={box} onChange={e=>{const v=e.target.value;setMonth(v);void load(mode,null,{month:v,income});}}/></label>
@@ -122,7 +123,7 @@ export default function IntelAdmin() {
         <button className="intel-button secondary" disabled={busy} onClick={()=>{setMonth('');setIncome('');void load(mode,null,{month:'',income:''});}}>Clear filters</button>
       </div>
       {mode==='report'?<section className="intel-report">
-        <p className="intel-print-only">LeadWise Foundation · Synthetic preview — not actual learner data</p>
+        <p className="intel-print-only">LeadWise Foundation · {demo?'Synthetic preview — not actual learner data':'Restricted beneficiary demographic report'}</p>
         <div className="intel-section-heading"><div><h2>Beneficiary Demographic &amp; Equity Audit</h2><p>Enrollment-level reporting · Request month (UTC): {month||'All dates'} · Income: {income||'All brackets'}{cursor?' · More records available':''}</p></div><button className="intel-button primary intel-no-print" disabled={busy||Boolean(error)||Boolean(cursor)} onClick={()=>window.print()}><Printer size={17}/> Print / PDF</button></div>
         <div className="intel-metrics intel-no-print">{loadedMetrics.map(([name,count])=><div className="intel-panel intel-metric" key={name}><span>{name}</span><strong>{count}</strong><small>{cursor?'Loaded records only':'Filtered records'}</small></div>)}</div>
         <div className="intel-notice"><ShieldCheck size={18}/><p>Restricted, pseudonymized report. Not for public release. Unreconciled historical records are excluded pending review; zero rows is not zero learners.</p></div>

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 
 type Api=(query:string,action?:object,endpoint?:string)=>Promise<any>;
-type LinkState={linked:boolean;notificationLinked:boolean;bridgeAvailable?:boolean};
+type LinkState={linked:boolean;notificationLinked:boolean;bridgeAvailable?:boolean;mode?:'production';progress?:number};
 const initial={organizationId:'synthetic-org',providerLearnerId:'',providerProgramId:'',providerAttemptId:''};
 const summaries:Record<string,string>={
   applied:'Evidence recorded.',replayed:'Already recorded; no duplicate changes.',pending:'Notification still pending.',
@@ -26,6 +26,15 @@ export default function AcademyPanel({enrollmentKey,revision,api,canWrite,onRefr
       await load();await onRefresh();
     }catch(e){setError(e instanceof Error?e.message:'Evidence request failed.');}finally{setBusy(false);}
   }
+  if(link?.mode==='production')return <section className="intel-panel intel-academy">
+    <div className="intel-section-heading"><div><h3>Coursera learning evidence</h3><p>Verified program-level records only. Refreshing does not send an invitation or infer employment.</p></div><span className="intel-chip">{link.linked?'Evidence linked':'No verified learning record'}</span></div>
+    <div className="intel-receipt"><div><strong>Notification receipt</strong><p>{link.notificationLinked?'An existing outbox event is linked.':'No outbox event is linked to this enrollment.'}</p></div>{canWrite&&<button type="button" className="intel-button secondary" disabled={busy||!link.notificationLinked} onClick={()=>void send({kind:'outbox',enrollmentKey})}>Refresh receipt</button>}</div>
+    {link.progress!==undefined&&<p>Provider-reported progress: {link.progress}%</p>}
+    {canWrite&&<button type="button" className="intel-button secondary" disabled={busy||!link.bridgeAvailable} onClick={()=>void send({kind:'production-progress',enrollmentKey,expectedRevision:revision})}>Refresh learning evidence</button>}
+    {!link.bridgeAvailable&&<p>A verified invitation and enabled provider connection are required. Historical records require separate reconciliation.</p>}
+    {busy&&<p role="status">Checking evidence…</p>}{message&&<p role="status" className="intel-success">{message}</p>}{error&&<p role="alert" className="intel-error">{error}</p>}
+  </section>;
+  if(!link)return <section className="intel-panel intel-academy">{error?<p role="alert">{error}</p>:<p role="status">Loading Academy evidence…</p>}</section>;
   return <section className="intel-panel intel-academy">
     <div className="intel-section-heading"><div><h3>Academy &amp; notification evidence</h3><p>Link exact provider attempts. Import synthetic evidence only. No emails or invitations are sent.</p></div><span className="intel-chip">{link?.linked?'Attempt linked':'No verified link'}</span></div>
     <div className="intel-receipt"><div><strong>Notification receipt</strong><p>{link?.notificationLinked?'An existing outbox event is linked.':'No outbox event is linked to this enrollment.'}</p></div>

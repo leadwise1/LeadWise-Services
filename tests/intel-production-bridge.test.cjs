@@ -343,3 +343,68 @@ test('existing history stops actual Services approval without mutating enrollmen
  const y=ledgerFixture();y.f.setCapacity(0);
  assert.equal((await y.act()).reason,'capacity');assert.equal(posts(y.f).length,0);assert.equal(y.f.reservations.size,0);
 });
+
+const {syncProductionProgress,productionProgressState,productionProgressAction}=require('../src/lib/intel/production-progress.ts');
+const {intelProductionMode}=require('../src/lib/intel/flags.ts');
+const {createEnrollment,newReportingId,projectEnrollment}=require('../src/lib/intel/domain.ts');
+test('release flags stay independently disabled outside exact approved production environment',()=>{
+ const env={VERCEL:'1',VERCEL_ENV:'production',INTEL_PRODUCTION_RELEASE_APPROVED:'true',INTEL_PRODUCTION_RECONCILIATION_APPROVED:'true',INTEL_PRODUCTION_REPORT_ENABLED:'true'};
+ assert.equal(intelProductionMode('INTEL_PRODUCTION_REPORT_ENABLED',servicesProject,env),true);
+ for(const flag of ['INTEL_PRODUCTION_ADMIN_WRITES','INTEL_PRODUCTION_SHADOW_WRITES','INTEL_PRODUCTION_ACADEMY_PROGRESS_ENABLED'])assert.equal(intelProductionMode(flag,servicesProject,env),false);
+ for(const patch of [{VERCEL_ENV:'preview'},{INTEL_PRODUCTION_RELEASE_APPROVED:'false'},{INTEL_PRODUCTION_RECONCILIATION_APPROVED:'false'},{FIREBASE_AUTH_EMULATOR_HOST:'localhost:9099'},{INTEL_V2_REPORT_ENABLED:'true'},{NEXT_PUBLIC_INTEL_V2_LOCAL_PROJECT:'demo-intel'}])assert.equal(intelProductionMode('INTEL_PRODUCTION_REPORT_ENABLED',servicesProject,{...env,...patch}),false);
+ assert.equal(intelProductionMode('INTEL_PRODUCTION_REPORT_ENABLED',academyProject,env),false);
+});
+async function progressFixture(){
+ const x=ledgerFixture(),r=x.store.get(x.record),reportingId=newReportingId(),now=new Date().toISOString();
+ const record=createEnrollment({enrollmentKey:r.enrollmentKey,reportingId,uid:r.uid,programKey:r.programKey,attemptSourceKey:r.attemptSourceKey,baseline:{zipCode:'00501',incomeBracket:'0-25k',employmentStatus:'unemployed'},requestedAt:now,now,requestKind:'new'});
+ x.store.set(x.record,record);
+ x.report='intel_reporting_v2/'+reportingId;
+ x.store.set(x.report,projectEnrollment(record));
+ x.store.set('intel_reporting_ids/'+reportingId,{enrollmentKey:r.enrollmentKey});
+ await x.act();
+ const receipt=x.store.get(x.ledger),mapping=x.c.binding(r.programKey),externalId=receipt.externalId;
+ const enrolledAt=Math.max(Date.parse(receipt.approvedAt),x.f.records.get(receipt.dispatchId).createdAt);
+ x.f.advance();
+ const row={id:externalId+'~'+mapping.contentType+'~'+mapping.contentId,externalId,programId:mapping.programId,contentId:mapping.contentId,contentType:mapping.contentType,membershipState:'MEMBER',enrolledAt,isCompleted:false,overallProgress:100,lastActivityAt:enrolledAt};
+ const sync=(connection=x.connection(),revision=x.store.get(x.record).revision,role=x.role)=>syncProductionProgress(x.db,role,r.enrollmentKey,revision,connection);
+ return {...x,row,sync,key:r.enrollmentKey};
+}
+test('signed production progress: no row leaves request unchanged, 100% does not equal completion, exact completion updates seven-field report, replay is idempotent',async()=>{
+ const x=await progressFixture();
+ assert.equal(x.store.get(x.record).statuses.enrollment,'requested');
+ assert.equal((await productionProgressState(x.db,x.key,x.c)).bridgeAvailable,true);
+ const before=x.store.get(x.record).revision;
+ assert.equal((await x.sync()).received,0);assert.equal(x.store.get(x.record).revision,before);
+ x.f.setReport(x.row);
+ assert.equal((await x.sync()).result,'applied');
+ assert.equal(x.store.get(x.record).statuses.completion,'in_progress');
+ assert.equal(x.store.get(x.report).learningStatus,'in_progress');
+ const rev=x.store.get(x.record).revision;
+ assert.equal((await x.sync()).result,'replayed');assert.equal(x.store.get(x.record).revision,rev);
+ x.f.setReport({...x.row,isCompleted:true,completedAt:x.row.enrolledAt+1});
+ assert.equal((await x.sync()).result,'applied');
+ assert.equal(x.store.get(x.report).learningStatus,'completed');
+ assert.equal(x.store.get(x.report).employmentOutcome.type,'not_assessed');
+ assert.equal(Object.keys(x.store.get(x.report)).filter(k=>k!=='_requestMonth').length,7);
+ assert.ok(!JSON.stringify(x.store.get(x.report)).includes(x.row.externalId));
+ assert.equal(x.store.get(x.record).baseline.zipCode,'00501');
+ assert.equal(x.f.calls.filter(c=>c.init.method==='POST'&&new URL(c.url).pathname.endsWith('/invitations')).length,1);
+ x.f.setReport(x.row);assert.equal((await x.sync()).result,'replayed');assert.equal(x.store.get(x.report).learningStatus,'completed');
+ x.f.setReport({...x.row,overallProgress:90});await assert.rejects(x.sync());assert.equal(x.store.get(x.report).learningStatus,'completed');
+});
+test('production progress: rejects stale revision, unauthorized actor, changed provider record, unverified receipt and injected provider IDs',async()=>{
+ const x=await progressFixture(),rev=x.store.get(x.record).revision;
+ assert.equal(productionProgressAction.safeParse({kind:'production-progress',enrollmentKey:x.key,expectedRevision:rev,externalId:'injected'}).success,false);
+ await assert.rejects(x.sync(x.c,rev-1));
+ await assert.rejects(x.sync(x.c,rev,{uid:'editor',canVerify:false}));
+ x.f.setReport({...x.row,externalId:'wrong'});await assert.rejects(x.sync());
+ assert.equal(x.store.get(x.record).revision,rev);
+ x.f.setReport(x.row);await x.sync();
+ const updated=x.store.get(x.record).revision;
+ const c=x.c,original=await c.progress({dispatchId:x.store.get(x.ledger).dispatchId,approvalDigest:x.store.get(x.ledger).digest});
+ await assert.rejects(x.sync({...c,progress:async()=>({...original,observations:[{...original.observations[0],enrolledAt:x.row.enrolledAt-1}]})}));
+ await assert.rejects(x.sync({...c,progress:async()=>({...original,externalId:'wrong'})}));
+ assert.equal(x.store.get(x.record).revision,updated);
+ x.store.get(x.ledger).status='review_required';
+ await assert.rejects(x.sync());
+});

@@ -90,6 +90,9 @@ service cloud.firestore {
     match /intel_academy_invitation_dispatches/{document=**} {
       allow read, write: if false;
     }
+    match /intel_production_learning_links/{document=**} {
+      allow read, write: if false;
+    }
     match /intel_academy_links/{document=**} {
       allow read, write: if false;
     }

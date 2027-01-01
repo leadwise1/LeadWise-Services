@@ -14,7 +14,8 @@ function load(){
  exports, require:name=>{
   if(name==='next/server') return {NextResponse:{json:(data,opts)=>({data,...opts})}};
   if(name==='@/lib/firebase-admin')return {admin:{firestore:{FieldPath:{documentId:()=>''}}},adminDb:{collection:dbCollection}};
-  if(name==='@/lib/intel/authorization')return {authorizeIntel:async()=>role,intelFlag:()=>enabled};
+  if(name==='@/lib/intel/authorization')return {authorizeIntel:async()=>role,intelFlag:()=>enabled,intelReleaseFlag:()=>enabled,intelProductionFlag:()=>false};
+  if(name==='@/lib/intel/production-invitation-connection')return {productionInvitationRoute:()=>false};
   if(name==='@/lib/intel/domain')return domain;
   if(name==='@/lib/intel/repository')return {applyAdminAction:async(db,actor,action)=>{writes.push({actor,action});return {revision:1}}, IntelConflict:class extends Error{}};
   return require(name);

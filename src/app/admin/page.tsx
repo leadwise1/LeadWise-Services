@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { auth } from '@/lib/firebase';
+import { auth, app } from '@/lib/firebase';
 import Link from 'next/link';
 
 type RecordRow = { id: string; firstName?: string; lastName?: string; email?: string; zipCode: string; householdIncome: string; employmentStatus: string; status: string; enrolledAt: string | null; courseTitle: string };
@@ -46,7 +46,7 @@ export default function AdminPage() {
   const filtered = rows.filter(row => (!month || row.enrolledAt?.startsWith(month)) && (income === 'All' || row.householdIncome === income));
   return <main className="min-h-screen bg-gray-50 text-slate-900 p-5 md:p-10 print:p-0 print:bg-white">
     <div className="max-w-7xl mx-auto">
-      <nav className="flex flex-wrap gap-5 mb-8 print:hidden"><Link href="/learner" className="underline">Learner hub</Link><Link href="/forum/manage" className="underline">Community management</Link>{process.env.NEXT_PUBLIC_INTEL_V2_LOCAL_PROJECT?.startsWith("demo-") && <Link href="/admin/intel" className="underline">Intel v2 local preview</Link>}{signedIn && <button onClick={() => signOut(auth)} className="underline">Sign out</button>}</nav>
+      <nav className="flex flex-wrap gap-5 mb-8 print:hidden"><Link href="/learner" className="underline">Learner hub</Link><Link href="/forum/manage" className="underline">Community management</Link>{process.env.NEXT_PUBLIC_INTEL_V2_LOCAL_PROJECT?.startsWith("demo-") && <Link href="/admin/intel" className="underline">Intel v2 local preview</Link>}{process.env.NEXT_PUBLIC_INTEL_PRODUCTION_DASHBOARD==="true" && app.options.projectId==="leadwise-services-rule" && <Link href="/admin/intel" className="underline">LeadWise Intel</Link>}{signedIn && <button onClick={() => signOut(auth)} className="underline">Sign out</button>}</nav>
       <h1 className="font-bold text-3xl">{report === 'lmi' ? 'Anonymous LMI report' : 'Private learner ledger'}</h1>
       <p className="my-3 text-slate-600">{report === 'lmi' ? 'Anonymous learner IDs, ZIP code, income bracket, employment, course, status and intake date. Names and emails are excluded by the server.' : 'Internal use: names, emails and learner intake details. Keep this ledger private.'}</p>
       <p className="text-sm mb-6">Period: {month || 'All available dates'} · Records: {filtered.length} · Income filter: {income}</p>

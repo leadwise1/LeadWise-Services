@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { admin, adminDb, adminAuth } from '@/lib/firebase-admin';
-import { authorizeIntel, intelFlag } from '@/lib/intel/authorization';
+import { authorizeIntel, intelFlag, intelReleaseFlag, intelProductionFlag } from '@/lib/intel/authorization';
 import { isEnrollmentKey, isReportingId, programLabel, outcomeTypes, incomeBands, safeProjection, type IntelEnrollment, type ReportRow } from '@/lib/intel/domain';
 import { applyAdminAction, IntelConflict } from '@/lib/intel/repository';
 
+import { productionInvitationRoute } from '@/lib/intel/production-invitation-connection';
 export const runtime = 'nodejs';
+const productionBridgeEnabled=()=>intelProductionFlag('INTEL_PRODUCTION_REPORT_ENABLED')&&productionInvitationRoute(admin.apps.length?admin.app().options.projectId||'':'');
+const academyEnabled=()=>intelFlag('INTEL_V2_ACADEMY_ENABLED')||(productionBridgeEnabled()&&intelProductionFlag('INTEL_PRODUCTION_ACADEMY_PROGRESS_ENABLED'));
+const invitationEnabled=()=>intelFlag('INTEL_V2_INVITATIONS_ENABLED')||productionBridgeEnabled();
 const reply = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { 'Cache-Control':'private, no-store' } });
 const id = z.string().uuid();
 const base = z.object({ enrollmentKey: id, clientActionId: id, expectedRevision: z.number().int().nonnegative() });
@@ -72,7 +76,7 @@ async function resolveIdentity(uid: string) {
 
 
 export async function GET(req: NextRequest) {
-  if (!intelFlag('INTEL_V2_REPORT_ENABLED')) return reply({ error:'Intel v2 is disabled.' },404);
+  if (!intelReleaseFlag('INTEL_V2_REPORT_ENABLED')) return reply({ error:'Intel v2 is disabled.' },404);
   const role = await authorizeIntel(req);
   if (role.status !== 200) return reply({ error:'Authorized administrator required.' },role.status);
   if (!adminDb) return reply({ error:'Report service unavailable.' },503);
@@ -86,7 +90,7 @@ export async function GET(req: NextRequest) {
         ...(req.nextUrl.searchParams.has('income')?{income:req.nextUrl.searchParams.get('income')}:{}),
       });
       if (!filters.success) return reply({error:'Invalid report filters.'},400);
-      if(view==='private') return reply({...await listPrivate(filters.data,cursor || undefined),canVerify:role.canVerify,canWrite:intelFlag('INTEL_V2_ADMIN_WRITES')});
+      if(view==='private') return reply({...await listPrivate(filters.data,cursor || undefined),canVerify:role.canVerify,canWrite:intelReleaseFlag('INTEL_V2_ADMIN_WRITES')});
       let query = filteredQuery('report',filters.data);
       if (cursor) query = query.startAfter(cursor);
       const snapshot = await query.get();
@@ -106,14 +110,14 @@ export async function GET(req: NextRequest) {
       const snapshot = await query.get();
       const docs = snapshot.docs.slice(0,pageSize);
       const notes = docs.map(doc => doc.data()).sort((a,b) => String(b.occurredOn).localeCompare(String(a.occurredOn)) || String(b.recordedAt).localeCompare(String(a.recordedAt)));
-      return reply({notes, record:privateRow(record), nextCursor:snapshot.docs.length > pageSize ? docs.at(-1)?.id ?? null : null, revision:record.get('revision'), canVerify:role.canVerify, canWrite:intelFlag('INTEL_V2_ADMIN_WRITES'), academyEnabled:intelFlag('INTEL_V2_ACADEMY_ENABLED'), invitationEnabled:intelFlag('INTEL_V2_INVITATIONS_ENABLED')});
+      return reply({notes, record:privateRow(record), nextCursor:snapshot.docs.length > pageSize ? docs.at(-1)?.id ?? null : null, revision:record.get('revision'), canVerify:role.canVerify, canWrite:intelReleaseFlag('INTEL_V2_ADMIN_WRITES'), academyEnabled:academyEnabled(), invitationEnabled:invitationEnabled()});
     }
     return reply({error:'Unknown view.'},400);
   } catch { return reply({error:'Unable to load Intel records.'},503); }
 }
 
 export async function POST(req: NextRequest) {
-  if (!intelFlag('INTEL_V2_REPORT_ENABLED')) return reply({error:'Intel writes are disabled.'},404);
+  if (!intelReleaseFlag('INTEL_V2_REPORT_ENABLED')) return reply({error:'Intel writes are disabled.'},404);
   const role = await authorizeIntel(req);
   if (role.status !== 200) return reply({error:'Authorized administrator required.'},role.status);
   if (!adminDb) return reply({error:'Intel service unavailable.'},503);
@@ -130,12 +134,12 @@ export async function POST(req: NextRequest) {
       if (!adminAuth) return reply({error:'Identity service unavailable.'},503);
       let user;
       try { user = await adminAuth.getUserByEmail(lookup.data.email.trim().toLowerCase()); }
-      catch(e: any){if(e.code==='auth/user-not-found')return reply({identity:null,rows:[],nextCursor:null,canVerify:role.canVerify,canWrite:intelFlag('INTEL_V2_ADMIN_WRITES')});throw e;}
+      catch(e: any){if(e.code==='auth/user-not-found')return reply({identity:null,rows:[],nextCursor:null,canVerify:role.canVerify,canWrite:intelReleaseFlag('INTEL_V2_ADMIN_WRITES')});throw e;}
       const identity = await resolveIdentity(user.uid);
       const results=identity?await listPrivate(lookup.data.filters || {},lookup.data.cursor,user.uid):{rows:[],nextCursor:null};
-      return reply({...results,identity,canVerify:role.canVerify,canWrite:intelFlag('INTEL_V2_ADMIN_WRITES'),academyEnabled:intelFlag('INTEL_V2_ACADEMY_ENABLED'), invitationEnabled:intelFlag('INTEL_V2_INVITATIONS_ENABLED')});
+      return reply({...results,identity,canVerify:role.canVerify,canWrite:intelReleaseFlag('INTEL_V2_ADMIN_WRITES'),academyEnabled:academyEnabled(), invitationEnabled:invitationEnabled()});
     }
-    if (!intelFlag('INTEL_V2_ADMIN_WRITES')) return reply({error:'Intel writes are disabled.'},404);
+    if (!intelReleaseFlag('INTEL_V2_ADMIN_WRITES')) return reply({error:'Intel writes are disabled.'},404);
     const parsed = actionSchema.safeParse(body);
     if (!parsed.success) return reply({error:'Invalid action or evidence.'},400);
     if (parsed.data.kind !== 'note' && !role.canVerify) return reply({error:'Verifier access required.'},403);

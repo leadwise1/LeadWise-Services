@@ -96,8 +96,8 @@ export async function POST(req: NextRequest) {
   const accountRef = db.collection('learner_accounts').doc(user!.uid);
   const legacyRef = db.collection('users').doc(legacyId(email!)).collection('profile').doc('intake');
   try {
-    const intel = process.env.INTEL_V2_SHADOW_WRITES === 'true'
-      && (await import('@/lib/intel/authorization')).intelFlag('INTEL_V2_SHADOW_WRITES')
+    const intel = (process.env.INTEL_V2_SHADOW_WRITES === 'true'||process.env.INTEL_PRODUCTION_SHADOW_WRITES==='true')
+      && (await import('@/lib/intel/authorization')).intelReleaseFlag('INTEL_V2_SHADOW_WRITES')
       ? await import('@/lib/intel/repository') : null;
     const result = await db.runTransaction(async tx => {
       const [account, legacy] = await Promise.all([tx.get(accountRef), tx.get(legacyRef)]);

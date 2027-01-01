@@ -130,7 +130,7 @@ export async function handleProductionBridge(raw:string,authorization:string,con
     const token=await getToken(deps.credentials(),deps.providerTransport);
     const rows=await getMappedLearningEvidence(binding,record.externalId,token,deps.providerTransport,record.createdAt,clock());
     // Provider-native IDs are returned privately, NOT synthetic attempt IDs.
-    // An invitation is not an enrollment; future Intel explicit binding/import is required.
+    // An invitation is not an enrollment; Intel separately validates and binds exact evidence.
     return reply(200,{dispatchId:record.dispatchId,approvalDigest:record.approvalDigest,courseKey:binding.courseKey,
       organizationId,programId:binding.programId,externalId:record.externalId,observations:rows});
   }catch{return reply(503,{error:'Bridge review required'});}

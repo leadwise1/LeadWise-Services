@@ -40,6 +40,11 @@ export function productionInvitationConnection(project:string,workloadToken:()=>
         !['clear','pending_invitation','active_membership','past_membership','identity_conflict'].includes(String(v.history)))throw new Error('History review unavailable');
       return String(v.history);
     },
+    async progress(expected:Pick<Expected,'dispatchId'|'approvalDigest'>){
+      const result=await callMappedAcademy(project,'progress',expected,workloadToken,transport,env);
+      if(result.code!==200)throw new Error('Learning evidence requires review');
+      return result.payload;
+    },
     receipt(expected:Expected){return call('receipt',{dispatchId:expected.dispatchId,approvalDigest:expected.approvalDigest},expected);}
   };
 }

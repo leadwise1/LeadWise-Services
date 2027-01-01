@@ -1,6 +1,6 @@
 import type { NextRequest } from 'next/server';
 import { admin, adminAuth } from '@/lib/firebase-admin';
-import { intelMode } from './flags';
+import { intelMode, intelProductionMode, type ReleaseFlag } from './flags';
 
 export function intelFlag(flag: Parameters<typeof intelMode>[0]) {
   return admin.apps.length > 0 && intelMode(flag, admin.app().options.projectId);
@@ -18,4 +18,12 @@ export async function authorizeIntel(req: NextRequest) {
     if (!signedIn || !(owner || user.intelAdmin === true)) return { status: 403 } as const;
     return { status: 200, uid: user.uid, canVerify: owner || user.intelVerifier === true } as const;
   } catch { return { status: 401 } as const; }
+}
+
+export function intelProductionFlag(flag:ReleaseFlag) {
+  return admin.apps.length>0&&intelProductionMode(flag,admin.app().options.projectId);
+}
+export function intelReleaseFlag(flag:'INTEL_V2_REPORT_ENABLED'|'INTEL_V2_ADMIN_WRITES'|'INTEL_V2_SHADOW_WRITES'){
+  const live={'INTEL_V2_REPORT_ENABLED':'INTEL_PRODUCTION_REPORT_ENABLED','INTEL_V2_ADMIN_WRITES':'INTEL_PRODUCTION_ADMIN_WRITES','INTEL_V2_SHADOW_WRITES':'INTEL_PRODUCTION_SHADOW_WRITES'} as const;
+  return intelFlag(flag)||intelProductionFlag(live[flag]);
 }
