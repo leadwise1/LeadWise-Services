@@ -21,7 +21,14 @@ export COMMUNITY_ADMIN_EMAIL=owner@synthetic.invalid NEXT_TELEMETRY_DISABLED=1
 unset GOOGLE_APPLICATION_CREDENTIALS FIREBASE_TOKEN FIREBASE_ADMIN_SDK_CONFIG FIREBASE_CLIENT_EMAIL FIREBASE_PRIVATE_KEY RESEND_API_KEY COURSERA_CLIENT_ID COURSERA_CLIENT_SECRET
 test -z "$(find . -maxdepth 1 -name '.env*' -print -quit)" || { echo 'Refusing to run with .env files present'; exit 1; }
 curl --fail --silent http://127.0.0.1:4400/emulators >/dev/null
-node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 3100 > /tmp/intel-next-integration.log 2>&1 &
+# Production-mode regression: Vercel can disable require(ESM), even on Node 24.
+# Compile normally, then start the built app under that exact restrictive mode.
+if [[ "${INTEL_RUNTIME_TEST_MODE:-}" == "1" ]]; then
+  node node_modules/next/dist/bin/next build
+  NODE_OPTIONS=--no-experimental-require-module node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3100 > /tmp/intel-next-integration.log 2>&1 &
+else
+  node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port 3100 > /tmp/intel-next-integration.log 2>&1 &
+fi
 nextpid=$!
 node tests/intel-academy-invitation-server.cjs > /tmp/intel-academy-integration.log 2>&1 &
 academypid=$!
@@ -31,6 +38,25 @@ for i in $(seq 1 60); do
   if curl -s --max-time 10 http://127.0.0.1:3100/api/admin/intel >/dev/null; then break; fi
   sleep 1
 done
+if [[ "${INTEL_RUNTIME_TEST_MODE:-}" == "1" ]]; then
+  # Cold-route load must reject unauthenticated callers, not crash with 500.
+  node - <<'NODE'
+const assert = require('node:assert/strict');
+(async () => {
+  for (const path of ['/api/learner', '/api/admin/intake-data']) {
+    const response = await fetch('http://127.0.0.1:3100' + path);
+    assert.equal(response.status, 401, path + ' must reject missing authentication');
+    await response.json();
+  }
+  const response = await fetch('http://127.0.0.1:3100/api/learner', {
+    headers: { Authorization: 'Bearer invalid-runtime-test-token' },
+  });
+  assert.equal(response.status, 401, 'Malformed token must fail closed');
+  assert.equal((await response.json()).error, 'Please sign in again.');
+  console.log('PASS built runtime: learner and admin routes load with require(ESM) disabled; authentication still fails closed');
+})().catch(error => { console.error(error); process.exitCode = 1; });
+NODE
+fi
 if [[ "${INTEL_BRIDGE_TEST_MODE:-}" == "1" ]]; then
   node tests/intel-bridge-http.integration.cjs
   exit
