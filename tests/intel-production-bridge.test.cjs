@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const {registerHooks}=require('node:module');
 registerHooks({resolve(s,c,n){if(s.startsWith('.')&&!/\.[cm]?[jt]s$/.test(s)){try{return n(s,c);}catch{return n(s+'.ts',c);}}return n(s,c);}});
 const {generateKeyPairSync,sign,randomUUID}=require('node:crypto');
-const {verifiedPrograms,organizationId,approvedBinding}=require('../integrations/leadwise-academy/functions/src/verified-catalog.ts');
+const {verifiedPrograms,organizationId,approvedBinding,initialSingleContractAllocations}=require('../integrations/leadwise-academy/functions/src/verified-catalog.ts');
 const {handleProductionBridge,makeProductionRequest,makeMappedApproval,approvalDigest,validateMappedReceipt}=require('../integrations/leadwise-academy/functions/src/production-bridge.ts');
 const {proposedInvoker,academyProject,servicesProject,googleJwksUrl,stsUrl}=require('../integrations/leadwise-academy/functions/src/production-identity.ts');
 const {callMappedAcademy}=require('../src/lib/intel/academy-mapped-client.ts');
@@ -25,7 +25,7 @@ function fixture(){
  const store={async claim(r,keys){const prior=records.get(r.dispatchId);if(prior)return prior.approvalDigest===r.approvalDigest?{kind:'existing',record:prior}:{kind:'conflict'};if(keys.some(k=>locks.has(k)))return {kind:'conflict'};records.set(r.dispatchId,structuredClone(r));keys.forEach(k=>locks.add(k));return {kind:'claimed'};},async get(id){return records.get(id);},async finish(id,digest,receipt){const r=records.get(id);assert.equal(r.approvalDigest,digest);assert.equal(r.status,'sending');Object.assign(r,{status:receipt.status,receipt});}};
  let behavior='ok',time=now,report;
  const providerTransport=async(url,init)=>{calls.push({url,init});if(url.endsWith('/token'))return {status:200,json:async()=>({access_token:'synthetic-provider-token'})};
-  if(url.includes('/invitations?')){if(behavior==='timeout')throw new Error('synthetic timeout');
+  if(new URL(url).pathname.endsWith('/invitations')){if(behavior==='timeout')throw new Error('synthetic timeout');
     const body=JSON.parse(init.body),pid=new URL(url).pathname.split('/').at(-2);
     return {status:201,json:async()=>({id:pid+'~'+body.externalId,programId:pid,externalId:body.externalId,email:body.email,fullName:body.fullName})};}
   if(url.includes('/enrollmentReports?'))return {status:200,json:async()=>({elements:report?[report]:[],paging:{total:report?1:0}})};
@@ -33,7 +33,7 @@ function fixture(){
  const identityTransport=async(url,init)=>{identityCalls.push(url);if(url===googleJwksUrl)return json({keys:[jwk]});if(url===stsUrl)return json({access_token:'fixture-sts',token_type:'Bearer'});if(url.includes('iamcredentials.googleapis.com'))return json({token:token(time)});
   if(url===audience){const r=await handleProductionBridge(init.body,init.headers.Authorization,config,deps);return json(r.body,r.code);}throw new Error('Unexpected identity endpoint');};
  const deps={store,credentials:()=>({clientId:'fixture',clientSecret:'fixture'}),providerTransport,identityTransport,now:()=>time};
- const approval=(key=verifiedPrograms[0].courseKey,fields={})=>makeMappedApproval({enrollmentKey:randomUUID(),dispatchId:randomUUID(),courseKey:key,externalId:'leadwise-learner-'+randomUUID(),email:'learner@synthetic.invalid',fullName:'Synthetic Learner',approvedAt:time,...fields},config.allocations);
+ const approval=(key=verifiedPrograms[0].courseKey,fields={})=>makeMappedApproval({enrollmentKey:randomUUID(),dispatchId:randomUUID(),courseKey:key,externalId:'leadwise-learner-'+randomUUID(),email:'learner@synthetic.invalid',fullName:'Synthetic Learner',approvedAt:time,...fields},config.allocations,config.additionalMappings);
  const invoke=(op,payload,auth=token(time))=>handleProductionBridge(makeProductionRequest(op,payload,time),'Bearer '+auth,config,deps);
  const lookup=a=>({dispatchId:a.dispatchId,approvalDigest:approvalDigest(a)});
  return {config,deps,records,calls,identityCalls,approval,invoke,lookup,env,advance:()=>{time+=2000;},setBehavior:v=>{behavior=v;},setReport:v=>{report=v;}};
@@ -88,7 +88,7 @@ test('exact provider report remains private evidence, not automatic completion; 
  assert.equal(p.body.payload.observations[0].providerRecordId,report.id);
  assert.ok(!JSON.stringify(p.body).includes(a.email));f.setReport({...report,contractId:'wrong'});
  assert.equal((await f.invoke('progress',f.lookup(a))).code,503);
- assert.equal(f.calls.filter(c=>c.url.includes('/invitations?')).length,1);
+ assert.equal(f.calls.filter(c=>new URL(c.url).pathname.endsWith('/invitations')).length,1);
 });
 test('Services callable uses signed Google identity and checks response correlation; flags stop token supply',async()=>{
  const f=fixture(),a=f.approval(),getToken=async()=>token(Date.now());
@@ -99,4 +99,73 @@ test('Services callable uses signed Google identity and checks response correlat
  let touched=false;await assert.rejects(callMappedAcademy(servicesProject,'dispatch',a,async()=>{touched=true;return token(Date.now());},f.deps.identityTransport,{...f.env,INTEL_ACADEMY_LIVE_INVITATIONS_ENABLED:'false'}));assert.equal(touched,false);
  const tamper=async(url,init)=>{const r=await f.deps.identityTransport(url,init);if(url!==audience)return r;const body=await r.json();return json({...body,requestHash:'0'.repeat(64)},r.status);};
  await assert.rejects(callMappedAcademy(servicesProject,'receipt',f.lookup(a),getToken,tamper,f.env));
+});
+
+
+test('explicit single-contract allocation sends all six invitations without contractId; named allocation remains supported',async()=>{
+ const f=fixture();
+ f.config.allocations={...initialSingleContractAllocations};
+ for(const p of verifiedPrograms){
+   const a=f.approval(p.courseKey);
+   assert.equal(Object.hasOwn(a,'contractId'),false);
+   assert.equal((await f.invoke('dispatch',a)).code,200);
+   assert.equal(new URL(f.calls.at(-1).url).search,'');
+   assert.equal(JSON.parse(f.calls.at(-1).init.body).sendEmail,true);
+   assert.equal((await f.invoke('dispatch',a)).code,200);
+   assert.equal(Object.hasOwn(f.records.get(a.dispatchId).binding,'contractId'),false);
+ }
+ assert.equal(f.calls.length,12);
+});
+
+test('missing, malformed or changed default allocation fails closed without provider dispatch',async()=>{
+ const f=fixture(),key=verifiedPrograms[0].courseKey;
+ f.config.allocations[key]={mode:'program-default'};
+ const a=f.approval(key);
+ for(const value of [undefined,null,false,'',{mode:'unknown'},{mode:'program-default',contractId:'unexpected'}]){
+   f.config.allocations[key]=value;
+   assert.equal((await f.invoke('dispatch',a)).code,400);
+ }
+ f.config.allocations[key]='named-contract';
+ assert.equal((await f.invoke('dispatch',a)).code,400);
+ f.config.allocations[key]={mode:'program-default'};
+ for(const contractId of [null,'named-contract',''])assert.equal((await f.invoke('dispatch',{...a,contractId})).code,400);
+ assert.equal(f.calls.length,0);
+ assert.equal(f.records.size,0);
+});
+
+test('additional server-reviewed pathway requires explicit allocation and exact live catalog binding; duplicate mappings rejected',async()=>{
+ const f=fixture(),key='future-synthetic-path';
+ const row={courseKey:key,organizationId,programId:'future-program',contentId:'future-program~path',contentType:'LearningPath'};
+ assert.throws(()=>f.approval(key));
+ f.config.additionalMappings=[row];
+ assert.throws(()=>f.approval(key));
+ f.config.allocations[key]={mode:'program-default'};
+ const a=f.approval(key);
+ assert.equal((await f.invoke('dispatch',a)).code,400);
+ f.config.programIds.push(row.programId);
+ f.config.catalog.push({contentId:row.contentId,contentType:row.contentType,programIds:[row.programId]});
+ for(const invalid of [{...row,courseKey:verifiedPrograms[0].courseKey},{...row,courseKey:'duplicate-target'},{...row,organizationId:'other-org'},{...row,contractId:'injected'}]){
+   f.config.additionalMappings=[row,invalid];
+   assert.equal((await f.invoke('dispatch',a)).code,400);
+ }
+ assert.equal(f.calls.length,0);
+ f.config.additionalMappings=[row];
+ assert.equal((await f.invoke('dispatch',a)).code,200);
+ assert.equal(new URL(f.calls.at(-1).url).pathname,'/ent/api/businesses.v1/'+organizationId+'/programs/'+row.programId+'/invitations');
+ assert.equal(new URL(f.calls.at(-1).url).search,'');
+});
+
+test('default allocation evidence stays scoped to provider identity, exact program and content; mapping change blocks progress',async()=>{
+ const f=fixture(),key=verifiedPrograms[0].courseKey;
+ f.config.allocations[key]={mode:'program-default'};
+ const a=f.approval(key);
+ assert.equal((await f.invoke('dispatch',a)).code,200);f.advance();
+ const row={id:a.externalId+'~'+a.contentType+'~'+a.contentId,externalId:a.externalId,programId:a.programId,contentId:a.contentId,contentType:a.contentType,membershipState:'MEMBER',enrolledAt:a.approvedAt,isCompleted:false,overallProgress:50};
+ f.setReport(row);
+ assert.equal((await f.invoke('progress',f.lookup(a))).body.payload.observations.length,1);
+ f.setReport({...row,externalId:'wrong-learner'});
+ assert.equal((await f.invoke('progress',f.lookup(a))).code,503);
+ f.config.allocations[key]='new-named-contract';
+ assert.equal((await f.invoke('progress',f.lookup(a))).code,409);
+ assert.equal(f.calls.filter(c=>new URL(c.url).pathname.endsWith('/invitations')).length,1);
 });

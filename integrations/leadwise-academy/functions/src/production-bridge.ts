@@ -2,7 +2,7 @@
 // All I/O is injected; no access until explicit scoped production config and OIDC.
 import {createHmac,randomUUID} from 'node:crypto';
 import {digest,uuid,digestValid,object} from './bridge-protocol';
-import {organizationId,approvedBinding,verifiedProgram} from './verified-catalog';
+import {organizationId,approvedBinding,verifiedProgram,type Allocations,type AdditionalMapping} from './verified-catalog';
 import {createInvitation,getToken,getMappedLearningEvidence,validateCatalogBindings,type CatalogRecord,type CatalogBinding,type Credentials,type Transport,type Receipt} from './coursera-contract';
 import {academyProject,productionBridgeIdentity,verifyGoogleIdentity,mintIdentityToken,type FederationConfig} from './production-identity';
 import type {BridgeStore,RecordState} from './academy-bridge';
@@ -13,10 +13,10 @@ const learnerId=(v:unknown):v is string=>typeof v==='string'&&v.startsWith('lead
 const name=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=160&&v.trim()===v&&!/[\u0000-\u001f\u007f]/.test(v);
 const mail=(v:unknown):v is string=>typeof v==='string'&&v.length<=254&&v===v.trim().toLowerCase()&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const sameBinding=(a:CatalogBinding,b:CatalogBinding)=>a.courseKey===b.courseKey&&a.organizationId===b.organizationId&&a.programId===b.programId&&a.contentId===b.contentId&&a.contentType===b.contentType&&a.contractId===b.contractId;
-type Approval={enrollmentKey:string;dispatchId:string;courseKey:string;organizationId:string;programId:string;contentId:string;contentType:string;contractId:string;externalId:string;email:string;fullName:string;approved:true;approvedAt:number};
+type Approval={enrollmentKey:string;dispatchId:string;courseKey:string;organizationId:string;programId:string;contentId:string;contentType:string;contractId?:string;externalId:string;email:string;fullName:string;approved:true;approvedAt:number};
 export type Operation='dispatch'|'receipt'|'progress';
 type Envelope={version:2;operation:Operation;requestId:string;issuedAt:number;payload:unknown};
-export type Config={projectId:string;env:NodeJS.ProcessEnv;allocations:Readonly<Record<string,string>>;catalog:CatalogRecord[];programIds:string[];lockKey:string};
+export type Config={projectId:string;env:NodeJS.ProcessEnv;allocations:Allocations;additionalMappings?:readonly AdditionalMapping[];catalog:CatalogRecord[];programIds:string[];lockKey:string};
 type Dependencies={store:BridgeStore;credentials:()=>Credentials;providerTransport:Transport;identityTransport:typeof fetch;now?:()=>number};
 export function makeProductionRequest(operation:Operation,payload:unknown,now=Date.now()){
   return JSON.stringify({version:2,operation,requestId:randomUUID(),issuedAt:now,payload});
@@ -30,7 +30,10 @@ function parseRequest(raw:string,now:number):Envelope{
 }
 function readApproval(payload:unknown,now:number):Approval{
   const d=object(payload);
-  if(!d||!exact(d,'approved,approvedAt,contentId,contentType,contractId,courseKey,dispatchId,email,enrollmentKey,externalId,fullName,organizationId,programId')||
+  if(!d||!exact(d,Object.prototype.hasOwnProperty.call(d,'contractId')?
+    'approved,approvedAt,contentId,contentType,contractId,courseKey,dispatchId,email,enrollmentKey,externalId,fullName,organizationId,programId':
+    'approved,approvedAt,contentId,contentType,courseKey,dispatchId,email,enrollmentKey,externalId,fullName,organizationId,programId')||
+    (Object.prototype.hasOwnProperty.call(d,'contractId')&&(typeof d.contractId!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(d.contractId)))||
     d.approved!==true||typeof d.approvedAt!=='number'||!Number.isSafeInteger(d.approvedAt)||Math.abs(now-d.approvedAt)>300000||
     !uuid(d.dispatchId)||!uuid(d.enrollmentKey)||!learnerId(d.externalId)||!mail(d.email)||!name(d.fullName)||d.organizationId!==organizationId)throw new Error('Invalid approval');
   return d as Approval;
@@ -40,8 +43,8 @@ export function approvalDigest(value:Approval){
   return digest(JSON.stringify([value.enrollmentKey,value.dispatchId,value.courseKey,value.organizationId,value.programId,value.contentId,value.contentType,value.contractId,value.externalId,value.email,value.fullName,value.approved,value.approvedAt]));
 }
 // Pure construction from server-resolved identity, exact reviewed mapping and allocation.
-export function makeMappedApproval(input:Pick<Approval,'enrollmentKey'|'dispatchId'|'courseKey'|'externalId'|'email'|'fullName'|'approvedAt'>,allocations:Config['allocations']){
-  const binding=approvedBinding(input.courseKey,allocations);
+export function makeMappedApproval(input:Pick<Approval,'enrollmentKey'|'dispatchId'|'courseKey'|'externalId'|'email'|'fullName'|'approvedAt'>,allocations:Config['allocations'],additionalMappings:Config['additionalMappings']=[]){
+  const binding=approvedBinding(input.courseKey,allocations,additionalMappings);
   return readApproval({...input,...binding,approved:true},input.approvedAt);
 }
 const view=(r:RecordState)=>({dispatchId:r.dispatchId,approvalDigest:r.approvalDigest,status:r.status,...(r.receipt?{receipt:r.receipt}:{})});
@@ -51,7 +54,7 @@ const lookup=(v:unknown)=>{
   return {dispatchId:o.dispatchId,approvalDigest:o.approvalDigest};
 };
 function currentBinding(key:string,c:Config){
-  const binding=approvedBinding(key,c.allocations);
+  const binding=approvedBinding(key,c.allocations,c.additionalMappings);
   // Check actual server-owned snapshot before any provider request: no title inference.
   validateCatalogBindings([binding],c.catalog,c.programIds,organizationId);
   return binding;

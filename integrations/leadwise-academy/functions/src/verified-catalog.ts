@@ -17,10 +17,41 @@ export function verifiedProgram(key:unknown){
   if(!match)throw new Error('Program not in reviewed allowlist');
   return match;
 }
-// Contract ID comes only from a future, reviewed server-owned allocation.
-// No default contract/seat selection; unknown contracts stop the request.
-export function approvedBinding(key:unknown,allocations:Readonly<Record<string,string>>):CatalogBinding{
-  const p=verifiedProgram(key),contractId=Object.prototype.hasOwnProperty.call(allocations,p.courseKey)?allocations[p.courseKey]:undefined;
-  if(typeof contractId!=='string'||!(/^[A-Za-z0-9_-]{1,160}$/).test(contractId))throw new Error('Contract allocation requires review');
-  return {courseKey:p.courseKey,organizationId:p.organizationId,programId:p.programId,contentId:p.contentId,contentType:p.contentType,contractId};
+
+// A default allocation is explicit, never inferred from a missing contract ID.
+// Named contract strings retain compatibility with existing approval digests.
+export type Allocation = string | Readonly<{mode:'program-default'}>;
+export type Allocations = Readonly<Record<string,Allocation>>;
+export type AdditionalMapping = Readonly<Omit<CatalogBinding,'contractId'>>;
+// Owner confirmed one shared agreement for the initial six programs. This is
+// a review candidate, not a live seat guarantee or an activation switch.
+export const initialSingleContractAllocations:Allocations=Object.freeze(Object.fromEntries(
+  verifiedPrograms.map(p=>[p.courseKey,Object.freeze({mode:'program-default' as const})])
+));
+export function configuredPrograms(additional:readonly AdditionalMapping[]=[]):readonly AdditionalMapping[]{
+  const keys=new Set(verifiedPrograms.map(p=>p.courseKey));
+  const targets=new Set(verifiedPrograms.map(p=>JSON.stringify([p.programId,p.contentType,p.contentId])));
+  const segment=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(value);
+  if(!Array.isArray(additional))throw new Error('Invalid additional mappings');
+  const extra=additional.map(p=>{
+    if(!p||Object.keys(p).sort().join(',')!=='contentId,contentType,courseKey,organizationId,programId'||
+      p.organizationId!==organizationId||!segment(p.courseKey)||!segment(p.programId)||
+      typeof p.contentId!=='string'||!/^[A-Za-z0-9_-]{1,160}(?:~[A-Za-z0-9_-]{1,160})?$/.test(p.contentId)||
+      !['Specialization','LearningPath'].includes(p.contentType)||
+      (p.contentType==='LearningPath'&&!p.contentId.startsWith(p.programId+'~')))throw new Error('Invalid additional mapping');
+    const target=JSON.stringify([p.programId,p.contentType,p.contentId]);
+    if(keys.has(p.courseKey)||targets.has(target))throw new Error('Duplicate mapping requires review');
+    keys.add(p.courseKey);targets.add(target);
+    return Object.freeze({...p});
+  });
+  return [...verifiedPrograms,...extra];
+}
+export function approvedBinding(key:unknown,allocations:Allocations,additional:readonly AdditionalMapping[]=[]):CatalogBinding{
+  const p=configuredPrograms(additional).find(row=>row.courseKey===key);
+  if(!p)throw new Error('Program not in reviewed allowlist');
+  const allocation=Object.prototype.hasOwnProperty.call(allocations,p.courseKey)?allocations[p.courseKey]:undefined;
+  const target={courseKey:p.courseKey,organizationId:p.organizationId,programId:p.programId,contentId:p.contentId,contentType:p.contentType};
+  if(typeof allocation==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(allocation))return {...target,contractId:allocation};
+  if(allocation&&typeof allocation==='object'&&Object.keys(allocation).join(',')==='mode'&&allocation.mode==='program-default')return target;
+  throw new Error('Contract allocation requires review');
 }
