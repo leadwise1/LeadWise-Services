@@ -1,7 +1,9 @@
 // Real local Firestore + Auth emulator and Next HTTP APIs. Never run against a real project.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const admin = require('firebase-admin');
+const {initializeApp,getApp,deleteApp} = require('firebase-admin/app');
+const {getFirestore} = require('firebase-admin/firestore');
+const {getAuth} = require('firebase-admin/auth');
 const fs = require('node:fs'), path = require('node:path'), ts = require('typescript'), vm = require('node:vm');
 const project = 'demo-intel';
 assert.equal(process.env.INTEL_V2_EXPECTED_PROJECT_ID,project);
@@ -10,8 +12,8 @@ assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
 assert.equal(process.env.LEARNER_NOTIFICATIONS_ENABLED,'false');
 for(const key of ['GOOGLE_APPLICATION_CREDENTIALS','FIREBASE_ADMIN_SDK_CONFIG','FIREBASE_PRIVATE_KEY','RESEND_API_KEY','COURSERA_CLIENT_SECRET'])
   assert.ok(!process.env[key], 'Real credential not permitted: '+key);
-admin.initializeApp({projectId:project});
-const db=admin.firestore(), auth=admin.auth();
+initializeApp({projectId:project});
+const db=getFirestore(), auth=getAuth();
 const base='http://127.0.0.1:3100', authBase='http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1';
 const checks=[];
 function pass(label){checks.push(label);console.log('PASS '+label);}
@@ -207,4 +209,4 @@ async function direct(token,doc,method='GET'){
  }
  pass('Academy: verifier role, immutable attempt mapping, duplicate conflicts, provider/program scope and independent statuses, receipt idempotency, signed adapter authentication, privacy and direct Firestore denial');
  console.log('TOTAL '+checks.length+' integration groups PASSED (real emulators + HTTP)');
-})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>admin.app().delete());
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>deleteApp(getApp()));

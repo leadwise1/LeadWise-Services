@@ -1,5 +1,5 @@
 // Server-only: bind evidence to a durable, newly issued invitation, never an email search.
-import type { firestore } from 'firebase-admin';
+import type * as firestore from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { changeStatus, isEnrollmentKey, isReportingId, privateSourceKey, projectEnrollment, type IntelEnrollment, type StatusEvidence } from './domain';
 import { IntelConflict } from './repository';

@@ -1,7 +1,7 @@
 // Academy-to-Intel evidence boundary. Only normalized, explicitly linked synthetic
 // evidence is accepted in this candidate. No provider API, invitation or email call.
 import { z } from 'zod';
-import type { firestore } from 'firebase-admin';
+import type * as firestore from 'firebase-admin/firestore';
 import { createHash } from 'node:crypto';
 import {
   changeStatus, isoTime, isEnrollmentKey, privateSourceKey, projectEnrollment,

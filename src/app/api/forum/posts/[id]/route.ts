@@ -1,3 +1,4 @@
+import type { DocumentSnapshot } from 'firebase-admin/firestore';
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb, adminAuth, admin } from '@/lib/firebase-admin';
 import { z } from 'zod';
@@ -10,7 +11,7 @@ function postRef(id: string) {
   return adminDb!.collection('artifacts').doc('leadwise-web').collection('public').doc('data').collection('forumPosts').doc(id);
 }
 
-function serialize(doc: admin.firestore.DocumentSnapshot) {
+function serialize(doc: DocumentSnapshot) {
   const data = doc.data()!;
   return {
     id: doc.id,

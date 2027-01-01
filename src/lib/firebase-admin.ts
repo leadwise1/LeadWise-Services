@@ -1,4 +1,9 @@
-import * as admin from 'firebase-admin';
+import { getApps, getApp, initializeApp, cert } from 'firebase-admin/app';
+import { getFirestore, FieldValue, FieldPath } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
+
+// Preserve the narrow internal interface used by existing routes and test doubles.
+const admin = { get apps() { return getApps(); }, app: getApp, firestore: { FieldValue, FieldPath } };
 
 /**
  * Robust Firebase Admin Initialization
@@ -18,8 +23,8 @@ try {
       /^(?:127\.0\.0\.1|localhost):\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST || '') &&
       /^(?:127\.0\.0\.1|localhost):\d+$/.test(process.env.FIREBASE_AUTH_EMULATOR_HOST || '');
     if (localEmulator) {
-      admin.initializeApp({ projectId: demoProject });
-      admin.firestore().settings({ ignoreUndefinedProperties: true });
+      initializeApp({ projectId: demoProject });
+      getFirestore().settings({ ignoreUndefinedProperties: true });
     } else if (process.env.INTEL_V2_SHADOW_WRITES === 'true' || process.env.INTEL_V2_REPORT_ENABLED === 'true' || process.env.INTEL_V2_ADMIN_WRITES === 'true' || process.env.INTEL_V2_ACADEMY_ENABLED === 'true' || process.env.INTEL_V2_ACADEMY_SYNC_ENABLED === 'true' || process.env.INTEL_V2_INVITATIONS_ENABLED === 'true') {
       // A candidate flag may never initialize a live Admin credential.
       console.warn('Intel v2 requires both local emulators and a demo project.');
@@ -37,11 +42,11 @@ try {
       if (serviceAccount.privateKey) serviceAccount.privateKey = serviceAccount.privateKey.replace(/\\n/g, '\n');
       if (serviceAccount.private_key) serviceAccount.private_key = serviceAccount.private_key.replace(/\\n/g, '\n');
 
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
+      initializeApp({
+        credential: cert(serviceAccount),
         projectId: serviceAccount.project_id || serviceAccount.projectId || "leadwise-services-rule"
       });
-      admin.firestore().settings({ ignoreUndefinedProperties: true });
+      getFirestore().settings({ ignoreUndefinedProperties: true });
       console.log('✅ Firebase Admin initialized successfully');
     } else {
       console.warn("⚠️ Firebase Admin: FIREBASE_ADMIN_SDK_CONFIG is missing from environment.");
@@ -55,7 +60,7 @@ try {
  * Safely export service instances. 
  * These will be null if the environment variables are missing (e.g. during build).
  */
-export const adminDb = admin.apps.length > 0 ? admin.firestore() : null;
-export const adminAuth = admin.apps.length > 0 ? admin.auth() : null;
+export const adminDb = admin.apps.length > 0 ? getFirestore() : null;
+export const adminAuth = admin.apps.length > 0 ? getAuth() : null;
 
 export { admin };

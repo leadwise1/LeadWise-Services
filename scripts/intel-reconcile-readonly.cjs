@@ -92,10 +92,11 @@ async function collect(db) {
 }
 async function main() {
   if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8080' || process.env.INTEL_RECONCILE_PROJECT !== 'demo-intel' || process.env.GOOGLE_APPLICATION_CREDENTIALS || process.env.FIREBASE_CONFIG) throw new Error('Use the isolated demo-intel emulator only; live access is disabled.');
-  const admin = require('firebase-admin');
-  const app = admin.initializeApp({projectId:'demo-intel'});
-  try { console.log(JSON.stringify(reconcile(await collect(app.firestore())),null,2)); }
-  finally { await app.delete(); }
+  const {initializeApp,deleteApp} = require('firebase-admin/app');
+const {getFirestore} = require('firebase-admin/firestore');
+  const app = initializeApp({projectId:'demo-intel'});
+  try { console.log(JSON.stringify(reconcile(await collect(getFirestore(app))),null,2)); }
+  finally { await deleteApp(app); }
 }
 module.exports={reconcile,collect};
 if(require.main===module) main().catch(()=>{console.error('Reconciliation stopped. Check emulator setup; no data written.');process.exitCode=1;});

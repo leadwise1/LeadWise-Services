@@ -4,7 +4,7 @@ const ts=require('typescript'),vm=require('node:vm'),fs=require('node:fs'),crypt
 const reportId='enr_'+crypto.randomUUID(), key=crypto.randomUUID();
 let enabled=true, role={status:200,uid:'ADMIN',canVerify:true}, writes=[],queries=[];
 const domain={ isEnrollmentKey:x=>x===key, isReportingId:x=>x===reportId,
-  outcomeTypes:['hired','still_seeking'], safeProjection:(row,id)=>({enrollmentId:id,zipCode:row.zipCode,incomeBracket:'0-25k',baselineEmploymentStatus:'unemployed',program:'Google Cybersecurity',learningStatus:'not_confirmed',employmentOutcome:{type:'not_assessed',verificationStatus:'not_assessed'}}) };
+  incomeBands:['0-25k','25-50k','50-75k','75k+','unknown'], outcomeTypes:['hired','still_seeking'], safeProjection:(row,id)=>({enrollmentId:id,zipCode:row.zipCode,incomeBracket:'0-25k',baselineEmploymentStatus:'unemployed',program:'Google Cybersecurity',learningStatus:'not_confirmed',employmentOutcome:{type:'not_assessed',verificationStatus:'not_assessed'}}) };
 function dbCollection(name){
   return {orderBy(){return this},limit(){return this},startAfter(){return this},get:async()=>{queries.push(name);return {docs:[{id:reportId,data:()=>({zipCode:'12345',email:'DO_NOT_LEAK'})}]}}};
 }

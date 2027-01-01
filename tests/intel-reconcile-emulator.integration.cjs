@@ -4,9 +4,10 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const {collect,reconcile} = require('../scripts/intel-reconcile-readonly.cjs');
 if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8080' || process.env.INTEL_RECONCILE_PROJECT !== 'demo-intel' || process.env.GOOGLE_APPLICATION_CREDENTIALS || process.env.FIREBASE_CONFIG) throw new Error('Isolated demo-intel emulator required');
-const admin = require('firebase-admin');
-const app = admin.initializeApp({projectId:'demo-intel'});
-const db = app.firestore();
+const {initializeApp,deleteApp} = require('firebase-admin/app');
+const {getFirestore} = require('firebase-admin/firestore');
+const app = initializeApp({projectId:'demo-intel'});
+const db = getFirestore(app);
 const fixtures = {
  'artifacts/leadwise-web/users/synthetic-old/profile/intake': {email:'learner@synthetic.invalid',courseId:'data-analytics',status:'Active',zipCode:'00501',householdIncome:'0-25k',employmentStatus:'Student'},
  'users/synthetic-legacy/profile/intake': {email:'learner@synthetic.invalid',courseId:'data-analytics',status:'Pending'},
@@ -45,4 +46,4 @@ async function run(){
   assert.deepEqual((await db.listCollections()).map(r=>r.id).sort(),['artifacts','learner_accounts','learner_enrollment_outbox','learner_intakes','unrelated','users']);
   console.log('PASS: Real Firestore emulator inventory; repeatable counts; legacy parentless paths; exact collection path filtering; preserved fixtures; privacy; outbox isolation.');
 }
-run().catch(error=>{console.error(error.message);process.exitCode=1;}).finally(()=>app.delete());
+run().catch(error=>{console.error(error.message);process.exitCode=1;}).finally(()=>deleteApp(app));

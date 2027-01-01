@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict');
-const admin=require('firebase-admin');
+const {initializeApp,getApps,deleteApp} = require('firebase-admin/app');
+const {getFirestore} = require('firebase-admin/firestore');
 const {randomUUID}=require('node:crypto');
 assert.equal(process.env.INTEL_ACADEMY_BRIDGE_PREVIEW,'true');
 assert.equal(process.env.INTEL_V2_EXPECTED_PROJECT_ID,'demo-intel');
@@ -7,8 +8,8 @@ assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
 assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
 assert.equal(process.env.LEARNER_NOTIFICATIONS_ENABLED,'false');
 for(const key of ['GOOGLE_APPLICATION_CREDENTIALS','FIREBASE_ADMIN_SDK_CONFIG','FIREBASE_PRIVATE_KEY','RESEND_API_KEY','COURSERA_CLIENT_SECRET'])assert.ok(!process.env[key]);
-admin.initializeApp({projectId:'demo-intel'});
-const db=admin.firestore(),academyDb=admin.initializeApp({projectId:'demo-academy'},'academy').firestore();
+initializeApp({projectId:'demo-intel'});
+const db=getFirestore(),academyDb=getFirestore(initializeApp({projectId:'demo-academy'},'academy'));
 const host='http://127.0.0.1:3100', academy='http://127.0.0.1:3190', endpoint='/api/admin/intel/invitations';
 const stats=async()=>(await fetch(academy+'/stats')).json();
 const pass=s=>console.log('PASS invitation: '+s);
@@ -69,4 +70,4 @@ async function checkSeparate(r,expected){
  assert.equal((await stats()).invitations,start.invitations+1);
  pass('bound progress applied and replayed idempotently; no extra send, notification or identity leak');
  console.log('ACADEMY BRIDGE HTTP INTEGRATION PASSED (3 groups)');
-})().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await Promise.all(admin.apps.map(a=>a.delete()));});
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await Promise.all(getApps().map(a=>deleteApp(a)));});

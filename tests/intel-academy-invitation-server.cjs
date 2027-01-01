@@ -1,13 +1,14 @@
 // Local HTTP fixture runs the compiled Academy handler on real Firestore emulator.
 const assert=require('node:assert/strict');
 const http=require('node:http');
-const admin=require('firebase-admin');
+const {initializeApp} = require('firebase-admin/app');
+const {getFirestore} = require('firebase-admin/firestore');
 const {handleInvitation,syntheticTransport,emulatorGate}=require('../integrations/leadwise-academy/functions/lib/invitation.js');
 assert.ok(emulatorGate('demo-intel'));
-admin.initializeApp({projectId:'demo-intel'});
-const db=admin.firestore();
+initializeApp({projectId:'demo-intel'});
+const db=getFirestore();
 const bridgeMode=process.env.INTEL_ACADEMY_BRIDGE_PREVIEW==='true';
-const bridgeDb=bridgeMode?admin.initializeApp({projectId:'demo-academy'},'bridge-test').firestore():null;
+const bridgeDb=bridgeMode?getFirestore(initializeApp({projectId:'demo-academy'},'bridge-test')):null;
 const {handleBridge,firestoreBridgeStore,demoBindings,demoCatalog}=require('../integrations/leadwise-academy/functions/lib/academy-bridge.js');
 let oauth=0, invitations=0;
 http.createServer(async(req,res)=>{

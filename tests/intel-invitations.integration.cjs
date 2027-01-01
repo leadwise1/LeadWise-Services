@@ -1,5 +1,7 @@
 const assert=require('node:assert/strict');
-const admin=require('firebase-admin');
+const {initializeApp,getApp,deleteApp} = require('firebase-admin/app');
+const {getFirestore} = require('firebase-admin/firestore');
+const {getAuth} = require('firebase-admin/auth');
 const {randomUUID}=require('node:crypto');
 const {invitationSignature}=require('../integrations/leadwise-academy/functions/lib/invitation.js');
 assert.equal(process.env.INTEL_V2_EXPECTED_PROJECT_ID,'demo-intel');
@@ -7,8 +9,8 @@ assert.equal(process.env.FIRESTORE_EMULATOR_HOST,'127.0.0.1:8080');
 assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
 assert.equal(process.env.LEARNER_NOTIFICATIONS_ENABLED,'false');
 for(const key of ['GOOGLE_APPLICATION_CREDENTIALS','FIREBASE_ADMIN_SDK_CONFIG','FIREBASE_PRIVATE_KEY','RESEND_API_KEY','COURSERA_CLIENT_SECRET'])assert.ok(!process.env[key]);
-admin.initializeApp({projectId:'demo-intel'});
-const db=admin.firestore(),auth=admin.auth();
+initializeApp({projectId:'demo-intel'});
+const db=getFirestore(),auth=getAuth();
 const host='http://127.0.0.1:3100', academy='http://127.0.0.1:3190', endpoint='/api/admin/intel/invitations';
 const stats=async()=>(await fetch(academy+'/stats')).json();
 const pass=s=>console.log('PASS invitation: '+s);
@@ -121,5 +123,5 @@ async function checkSeparate(r,expected){
    }
  }
  pass('active-dispatch fence, private Firestore rules, seven-field reports and unchanged notification outbox');
- console.log('INVITATION INTEGRATION PASSED (6 groups)');await admin.app().delete();
+ console.log('INVITATION INTEGRATION PASSED (6 groups)');await deleteApp(getApp());
 })().catch(e=>{console.error(e);process.exit(1);});

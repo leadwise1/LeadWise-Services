@@ -1,4 +1,4 @@
-import type { firestore } from 'firebase-admin';
+import type * as firestore from 'firebase-admin/firestore';
 import { createHash } from 'node:crypto';
 import { changeStatus, createEnrollment, dateOnly, type IntelEnrollment, type StatusEvidence,
   isEnrollmentKey, isNoteId, newEnrollmentKey, newReportingId, privateSourceKey, projectEnrollment,

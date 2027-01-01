@@ -1,6 +1,6 @@
 // Explicit verifier-triggered import of authenticated, exact-mapped synthetic evidence.
 // No invitation call, automatic matching, or employment inference.
-import type { firestore } from 'firebase-admin';
+import type * as firestore from 'firebase-admin/firestore';
 import { z } from 'zod';
 import { digest } from '../../../integrations/leadwise-academy/functions/src/bridge-protocol';
 import { bridgeConfig,callBridge } from './academy-bridge-client';

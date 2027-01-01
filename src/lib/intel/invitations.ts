@@ -1,6 +1,7 @@
 // Administrator-only invitation ledger, with separately gated production connection.
 import { createHash, createHmac, randomUUID } from 'node:crypto';
-import type { firestore, auth } from 'firebase-admin';
+import type * as firestore from 'firebase-admin/firestore';
+import type * as auth from 'firebase-admin/auth';
 import { z } from 'zod';
 import { isEnrollmentKey, type IntelEnrollment } from './domain';
 import { IntelConflict } from './repository';
