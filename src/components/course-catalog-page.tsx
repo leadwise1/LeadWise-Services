@@ -326,7 +326,7 @@ function CourseCard({ course, isEnrolled, requestStatus, onTriggerIntake }: {
   course: Course; isEnrolled: boolean; requestStatus?: string; onTriggerIntake: () => void;
 }) {
   const [showModules, setShowModules] = useState(false);
-  const Icon = ['google-ai-cert', 'google-prompting-essentials', CLAUDE_CAPSTONE_ID].includes(course.id) ? BrainCircuit : course.id === 'google-cybersecurity-cert' ? ShieldCheck : BarChart3;
+  const Icon = ['google-ai-cert', 'google-prompting-essentials', 'google-ai-essentials', CLAUDE_CAPSTONE_ID].includes(course.id) ? BrainCircuit : course.id === 'google-cybersecurity-cert' ? ShieldCheck : BarChart3;
 
   return (
     <div className="group relative bg-[#121217] border border-white/10 hover:border-[#A855F7]/50 rounded-3xl overflow-hidden transition-all duration-300 hover:shadow-[0_0_30px_rgba(168,85,247,0.15)] flex flex-col h-full text-white">
@@ -382,13 +382,13 @@ function CourseCard({ course, isEnrolled, requestStatus, onTriggerIntake }: {
             <>
               <a
                 href={course.externalUrl}
-                target={course.accessLabel ? undefined : "_blank"}
-                rel={course.accessLabel ? undefined : "noopener noreferrer"}
+                target={course.externalUrl.startsWith("/") ? undefined : "_blank"}
+                rel={course.externalUrl.startsWith("/") ? undefined : "noopener noreferrer"}
                 className="w-full py-3.5 rounded-xl bg-[#A855F7]/15 border border-[#A855F7]/30 text-[#C084FC] font-bold hover:bg-[#A855F7]/25 transition-colors flex items-center justify-center gap-2 text-sm"
               >
-                <CheckCircle size={16} /> {course.accessLabel ?? "Open on Coursera"} {!course.accessLabel && <ExternalLink size={13} />}
+                <CheckCircle size={16} /> {course.accessLabel ?? "Open on Coursera"} {!course.externalUrl.startsWith("/") && <ExternalLink size={13} />}
               </a>
-              {!course.accessLabel && <button onClick={() => setShowModules(!showModules)} className="w-full py-2.5 rounded-xl bg-white/5 text-gray-300 border border-white/10 font-semibold hover:bg-white/10 transition-colors flex items-center justify-center gap-2 text-xs">
+              {!course.accessLabel && course.modules.length > 0 && <button onClick={() => setShowModules(!showModules)} className="w-full py-2.5 rounded-xl bg-white/5 text-gray-300 border border-white/10 font-semibold hover:bg-white/10 transition-colors flex items-center justify-center gap-2 text-xs">
                 {showModules ? "Hide Curriculum" : "View Curriculum & Modules"}
                 {showModules ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
               </button>}

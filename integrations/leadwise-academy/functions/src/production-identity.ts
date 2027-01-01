@@ -11,13 +11,13 @@ const tokenPattern=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const object=(v:unknown):Record<string,unknown>|undefined=>v!==null&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:undefined;
 const validJwt=(v:unknown):v is string=>typeof v==='string'&&v.length<=16384&&tokenPattern.test(v);
 const providerPattern=new RegExp('^//iam\\.googleapis\\.com/projects/'+academyProjectNumber+'/locations/global/workloadIdentityPools/[a-z][a-z0-9-]{3,31}/providers/[a-z][a-z0-9-]{3,31}$');
-const validRunAudience=(v:unknown):v is string=>typeof v==='string'&&/^https:\/\/academyidentityprobe-(?:[a-z0-9-]{4,100}\.a|694871979702\.us-south1)\.run\.app$/.test(v);
+const validRunAudience=(v:unknown):v is string=>typeof v==='string'&&/^https:\/\/(?:academyidentityprobe|academyproductionbridge)-(?:[a-z0-9-]{4,100}\.a|694871979702\.us-south1)\.run\.app$/.test(v);
 const validId=(v:unknown):v is string=>typeof v==='string'&&/^\d{15,30}$/.test(v);
 const noEmulator=(env:NodeJS.ProcessEnv)=>!env.FIRESTORE_EMULATOR_HOST&&!env.FIREBASE_AUTH_EMULATOR_HOST&&env.FUNCTIONS_EMULATOR!=='true';
 export type ProbeConfig={audience:string;invokerEmail:string;invokerSubject:string};
 export function probeConfig(project:string,env:NodeJS.ProcessEnv=process.env):ProbeConfig{
   const audience=env.INTEL_ACADEMY_PROBE_AUDIENCE,invokerEmail=env.INTEL_ACADEMY_INVOKER_EMAIL,invokerSubject=env.INTEL_ACADEMY_INVOKER_SUBJECT;
-  if(project!==academyProject||!noEmulator(env)||env.INTEL_ACADEMY_IDENTITY_PROBE_ENABLED!=='true'||!validRunAudience(audience)||invokerEmail!==proposedInvoker||!validId(invokerSubject))throw new Error('Identity probe disabled');
+  if(project!==academyProject||!noEmulator(env)||env.INTEL_ACADEMY_IDENTITY_PROBE_ENABLED!=='true'||(!validRunAudience(audience)||!audience.startsWith('https://academyidentityprobe-'))||invokerEmail!==proposedInvoker||!validId(invokerSubject))throw new Error('Identity probe disabled');
   return {audience,invokerEmail,invokerSubject};
 }
 function requireConfig(c:ProbeConfig){
@@ -28,7 +28,7 @@ export function federationConfig(project:string,env:NodeJS.ProcessEnv=process.en
   const providerAudience=env.INTEL_ACADEMY_WIF_PROVIDER||'';
   if(project!==servicesProject||!noEmulator(env)||env.INTEL_ACADEMY_IDENTITY_PROBE_ENABLED!=='true'||env.VERCEL_ENV!=='production'||!providerPattern.test(providerAudience))throw new Error('Federation probe disabled');
   const audience=env.INTEL_ACADEMY_PROBE_AUDIENCE,invokerEmail=env.INTEL_ACADEMY_INVOKER_EMAIL,invokerSubject=env.INTEL_ACADEMY_INVOKER_SUBJECT;
-  if(!validRunAudience(audience)||invokerEmail!==proposedInvoker||!validId(invokerSubject))throw new Error('Invalid identity scope');
+  if((!validRunAudience(audience)||!audience.startsWith('https://academyidentityprobe-'))||invokerEmail!==proposedInvoker||!validId(invokerSubject))throw new Error('Invalid identity scope');
   return {audience,invokerEmail,invokerSubject,providerAudience};
 }
 type Fetcher=typeof fetch;
@@ -87,6 +87,7 @@ export async function verifyGoogleIdentity(authorization:string,config:ProbeConf
 }
 const nonceValid=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v);
 export async function handleIdentityProbe(raw:string,authorization:string,config:ProbeConfig,transport:Fetcher,now=Date.now()){
+  if(!config.audience.startsWith('https://academyidentityprobe-'))return {code:403,body:{error:'Not authorized'}};
   if(Buffer.byteLength(raw)>512)return {code:400,body:{error:'Invalid probe'}};
   try{await verifyGoogleIdentity(authorization,config,transport,now);}catch{return {code:403,body:{error:'Not authorized'}};}
   try{
@@ -96,10 +97,23 @@ export async function handleIdentityProbe(raw:string,authorization:string,config
 }
 // This operation has no dispatch capability, and never accepts learner information.
 export async function runIdentityProbe(config:FederationConfig,subjectToken:string,transport:Fetcher){
+  if(!config.audience.startsWith('https://academyidentityprobe-'))throw new Error('Identity probe audience required');
   const idToken=await mintIdentityToken(config,subjectToken,transport);
   const nonce=randomUUID(),raw=JSON.stringify({version:1,operation:'identity-probe',nonce});
   // Cloud Run validates X-Serverless-Authorization; retain the signed bearer for application verification.
   const reply=await responseObject(await transport(config.audience,post({'Content-Type':'application/json','X-Serverless-Authorization':'Bearer '+idToken,Authorization:'Bearer '+idToken},raw)));
   if(Object.keys(reply).sort().join(',')!=='academyProject,nonce,operation,version'||reply.version!==1||reply.operation!=='identity-probe'||reply.nonce!==nonce||reply.academyProject!==academyProject)throw new Error('Probe correlation failed');
   return {authenticated:true,academyProject};
+}
+
+export function productionBridgeIdentity(project:string,side:'services'|'academy',env:NodeJS.ProcessEnv=process.env):ProbeConfig{
+  const audience=env.INTEL_ACADEMY_BRIDGE_AUDIENCE,invokerEmail=env.INTEL_ACADEMY_INVOKER_EMAIL,invokerSubject=env.INTEL_ACADEMY_INVOKER_SUBJECT;
+  if(project!==(side==='services'?servicesProject:academyProject)||!noEmulator(env)||env.INTEL_ACADEMY_PRODUCTION_BRIDGE_ENABLED!=='true'||
+    (side==='services'&&env.VERCEL_ENV!=='production')||!validRunAudience(audience)||!audience.startsWith('https://academyproductionbridge-')||invokerEmail!==proposedInvoker||!validId(invokerSubject))throw new Error('Production bridge disabled');
+  return {audience,invokerEmail,invokerSubject};
+}
+export function productionBridgeFederation(project:string,env:NodeJS.ProcessEnv=process.env):FederationConfig{
+  const config=productionBridgeIdentity(project,'services',env),providerAudience=env.INTEL_ACADEMY_WIF_PROVIDER||'';
+  if(!providerPattern.test(providerAudience))throw new Error('Invalid federation provider');
+  return {...config,providerAudience};
 }

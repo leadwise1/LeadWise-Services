@@ -4,7 +4,7 @@ const {verifyExports,candidates}=require('../scripts/intel-verify-coursera-mappi
 function fixture(){
  const programs=[],contents=[];
  for(const c of candidates){
-  programs.push({id:c.programId,name:c.name});
+  programs.push({id:c.programId,name:c.name,contractId:'fixture-contract',programSlug:'fixture-slug'});
   const members=Array.from({length:c.curriculumCount},(_,i)=>({orderId:i+1,contentType:'Course',contentId:c.programId+'-fixture-course-'+i}));
   for(const m of members)contents.push({contentId:m.contentId,contentType:'Course'});
   const record={contentId:c.contentId,contentType:c.contentType,name:c.contentName,languageCode:'en',programs:[{programId:c.programId}],extraMetadata:{definition:c.contentType==='LearningPath'?{orderedMembers:members}:{courseIds:members}}};
@@ -16,10 +16,10 @@ function fixture(){
  contents.push({contentId:'excluded-content',contentType:'LearningPath',name:'Unapproved'});
  return {programs:{elements:programs},contents:{elements:contents}};
 }
-test('six exact catalog candidates, four known Services keys, two missing cards, no activation',()=>{
+test('six exact catalog candidates, four original Services cards and two candidate cards, no activation',()=>{
  const f=fixture(),r=verifyExports(f.programs,f.contents);
- assert.equal(r.exactCatalogMatches,6);assert.equal(r.matchedServicesCards,4);assert.equal(r.activationAllowed,false);
- assert.ok(!JSON.stringify(r).includes('excluded'));assert.equal(r.programs.filter(x=>!x.courseKey).length,2);
+ assert.equal(r.exactCatalogMatches,6);assert.equal(r.matchedServicesCards,6);assert.equal(r.activationAllowed,false);
+ assert.ok(r.programs.every(x=>x.contractCandidate==='fixture-contract'&&x.programSlug==='fixture-slug'));assert.ok(!JSON.stringify(r).includes('excluded'));assert.equal(r.programs.filter(x=>x.servicesCard==='added_in_current_candidate').length,2);
 });
 test('wrong language, wrong program or duplicate exact record requires review',()=>{
  const f=fixture(),items=f.contents.elements;

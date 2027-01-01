@@ -1,16 +1,10 @@
 // Offline catalog validation. No network, auth, student records or Firestore.
 // IDs sourced from Sarah's earlier exported-catalog diagnostics, not inferred from titles.
 const fs=require('node:fs');
-const org='PHXqt_bBMgu9thbuJnsLvQ';
-const candidates=[
- {courseKey:'google-cybersecurity-cert',name:'Google Cybersecurity Professional Certificate',programId:'x0GyDygkSuaBsg8oJJrmig',contentId:'x0GyDygkSuaBsg8oJJrmig~WgVyh',contentType:'LearningPath',contentName:'Cybersecurity Analyst Professional Certificate Course',curriculumCount:9},
- {courseKey:'data-analytics',name:'Google Data Analytics Professional Certificate',programId:'j2J67-hRQd6ieu_oUZHetA',contentId:'j2J67-hRQd6ieu_oUZHetA~LPv0p',contentType:'LearningPath',contentName:'Google Data Analytics Professional Certificate',curriculumCount:9},
- {courseKey:'google-ai-cert',name:'Google AI Professional Certificate',programId:'hP0sRsZ0RSi9LEbGdCUo-w',contentId:'hP0sRsZ0RSi9LEbGdCUo-w~nuWs7',contentType:'LearningPath',contentName:'Google AI Professional Certificate',curriculumCount:8},
- {courseKey:'google-prompting-essentials',name:'Google Prompting Essentials Specialization',programId:'GU0MYtWnQaaNDGLVpzGm6Q',contentId:'GU0MYtWnQaaNDGLVpzGm6Q~l8D0s',contentType:'LearningPath',contentName:'Google Prompting Essentials Specialization',curriculumCount:4},
- // The current Services catalog contains no cards for these two Academy programs.
- {courseKey:null,name:'Google AI Essentials Specialization',programId:'F-qEuFBMTDOqhLhQTAwzew',contentId:'F-qEuFBMTDOqhLhQTAwzew~moA2g',contentType:'LearningPath',contentName:'Google AI Essentials Specialization Certification',curriculumCount:5},
- {courseKey:null,name:'Google Project Management Professional Certificate',programId:'kzAQ997lTyKwEPfe5e8iLA',contentId:'fq9UWMbTEeqpthJ2RmWGow',contentType:'Specialization',contentName:'Google Project Management',curriculumCount:7,collectionId:'kzAQ997lTyKwEPfe5e8iLA~KPrJZ'}
-];
+const {organizationId:org,verifiedPrograms}=require('../integrations/leadwise-academy/functions/src/verified-catalog.ts');
+// One immutable ID allowlist; distinguish original cards from added candidates.
+const candidates=verifiedPrograms;
+const safeId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v)?v:null;
 const norm=s=>typeof s==='string'?s.trim().replace(/\s+/g,' '):'';
 function rows(input){
  if(Array.isArray(input)){
@@ -50,7 +44,7 @@ function verifyExports(programExport,contentExport){
     if(collections.length!==1||!collections[0]?.programs?.some(x=>x.programId===c.programId)||!actual||!ids||JSON.stringify(actual)!==JSON.stringify(ids))issues.push('project_management_collection_mismatch');
    }
    return {courseKey:c.courseKey,program:c.name,organizationId:org,programId:c.programId,contentId:c.contentId,contentType:c.contentType,
-     curriculumItems:ids?.length??null,catalogCheck:issues.length?'review_required':'exact_match',issues,servicesCard:c.courseKey?'present_in_reviewed_source':'not_present_in_reviewed_source'};
+     curriculumItems:ids?.length??null,contractCandidate:p.length===1?safeId(p[0].contractId):null,programSlug:p.length===1?safeId(p[0].programSlug):null,catalogCheck:issues.length?'review_required':'exact_match',issues,servicesCard:c.previousServicesCard?'present_in_reviewed_source':'added_in_current_candidate'};
  });
  return {schemaVersion:1,mode:'offline-review-only',activationAllowed:false,programs:results,exactCatalogMatches:results.filter(x=>x.catalogCheck==='exact_match').length,
   matchedServicesCards:results.filter(x=>x.catalogCheck==='exact_match'&&x.courseKey).length};
