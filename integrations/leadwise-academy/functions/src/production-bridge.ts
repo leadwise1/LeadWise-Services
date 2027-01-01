@@ -1,10 +1,11 @@
-// Real catalog adapter candidate, currently NOT exported as an HTTP function.
+// Private production bridge candidate; all real operations are gated.
 // All I/O is injected; no access until explicit scoped production config and OIDC.
 import {createHmac,randomUUID} from 'node:crypto';
 import {digest,uuid,digestValid,object} from './bridge-protocol';
 import {organizationId,approvedBinding,verifiedProgram,type Allocations,type AdditionalMapping} from './verified-catalog';
-import {createInvitation,getToken,getMappedLearningEvidence,validateCatalogBindings,type CatalogRecord,type CatalogBinding,type Credentials,type Transport,type Receipt} from './coursera-contract';
+import {createInvitationWithToken,getToken,getMappedLearningEvidence,validateCatalogBindings,type CatalogRecord,type CatalogBinding,type Credentials,type Transport,type Receipt} from './coursera-contract';
 import {academyProject,productionBridgeIdentity,verifyGoogleIdentity,mintIdentityToken,type FederationConfig} from './production-identity';
+import {checkProgramHistory} from './production-history';
 import type {BridgeStore,RecordState} from './academy-bridge';
 
 const exact=(o:Record<string,unknown>,keys:string)=>Object.keys(o).sort().join(',')===keys;
@@ -14,17 +15,17 @@ const name=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=1
 const mail=(v:unknown):v is string=>typeof v==='string'&&v.length<=254&&v===v.trim().toLowerCase()&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 const sameBinding=(a:CatalogBinding,b:CatalogBinding)=>a.courseKey===b.courseKey&&a.organizationId===b.organizationId&&a.programId===b.programId&&a.contentId===b.contentId&&a.contentType===b.contentType&&a.contractId===b.contractId;
 type Approval={enrollmentKey:string;dispatchId:string;courseKey:string;organizationId:string;programId:string;contentId:string;contentType:string;contractId?:string;externalId:string;email:string;fullName:string;approved:true;approvedAt:number};
-export type Operation='dispatch'|'receipt'|'progress';
+export type Operation='dispatch'|'receipt'|'progress'|'history';
 type Envelope={version:2;operation:Operation;requestId:string;issuedAt:number;payload:unknown};
 export type Config={projectId:string;env:NodeJS.ProcessEnv;allocations:Allocations;additionalMappings?:readonly AdditionalMapping[];catalog:CatalogRecord[];programIds:string[];lockKey:string};
-type Dependencies={store:BridgeStore;credentials:()=>Credentials;providerTransport:Transport;identityTransport:typeof fetch;now?:()=>number;loadCatalog?: (binding:CatalogBinding)=>Promise<{catalog:CatalogRecord[];programIds:string[]}>};
+type Dependencies={store:BridgeStore;reserveSeat:(dispatchId:string,approvalDigest:string)=>Promise<boolean>;credentials:()=>Credentials;providerTransport:Transport;identityTransport:typeof fetch;now?:()=>number;loadCatalog?: (binding:CatalogBinding)=>Promise<{catalog:CatalogRecord[];programIds:string[]}>};
 export function makeProductionRequest(operation:Operation,payload:unknown,now=Date.now()){
   return JSON.stringify({version:2,operation,requestId:randomUUID(),issuedAt:now,payload});
 }
 function parseRequest(raw:string,now:number):Envelope{
   if(Buffer.byteLength(raw)>16384)throw new Error('Invalid size');
   const r=object(JSON.parse(raw));
-  if(!r||!exact(r,'issuedAt,operation,payload,requestId,version')||r.version!==2||!['dispatch','receipt','progress'].includes(String(r.operation))||
+  if(!r||!exact(r,'issuedAt,operation,payload,requestId,version')||r.version!==2||!['dispatch','receipt','progress','history'].includes(String(r.operation))||
     !uuid(r.requestId)||typeof r.issuedAt!=='number'||!Number.isSafeInteger(r.issuedAt)||Math.abs(now-r.issuedAt)>300000)throw new Error('Invalid request');
   return r as Envelope;
 }
@@ -73,6 +74,14 @@ export async function handleProductionBridge(raw:string,authorization:string,con
   try{req=parseRequest(raw,clock());}catch{return {code:400,body:{error:'Invalid request'}};}
   const reply=(code:number,payload:unknown)=>({code,body:{version:2,academyProject,operation:req.operation,requestId:req.requestId,requestHash:digest(raw),code,payload}});
   try{
+    if(req.operation==='history'){
+      if(config.env.INTEL_ACADEMY_LIVE_HISTORY_ENABLED!=='true')return reply(409,{error:'History review disabled'});
+      const d=readApproval(req.payload,clock()),binding=await currentBinding(d.courseKey,config,deps);
+      if(!sameBinding(binding,d as CatalogBinding))return reply(400,{error:'Mapping mismatch'});
+      const token=await getToken(deps.credentials(),deps.providerTransport);
+      const history=await checkProgramHistory(binding,d,token,deps.providerTransport);
+      return reply(200,{dispatchId:d.dispatchId,approvalDigest:approvalDigest(d),history});
+    }
     if(req.operation==='dispatch'){
       if(config.env.INTEL_ACADEMY_LIVE_INVITATIONS_ENABLED!=='true')return reply(409,{error:'Invitation dispatch disabled'});
       let d:Approval,binding:CatalogBinding;
@@ -86,8 +95,27 @@ export async function handleProductionBridge(raw:string,authorization:string,con
       if(claim.kind==='conflict')return reply(409,{error:'Dispatch requires review'});
       if(claim.kind==='existing')return claim.record?.receipt?reply(200,view(claim.record)):reply(409,{error:'Dispatch unresolved'});
       let receipt:Receipt;
-      try{receipt=await createInvitation(binding,{externalId:d.externalId,email:d.email,fullName:d.fullName},deps.credentials(),deps.providerTransport);}
-      catch{receipt={status:'not_sent',stage:'authentication'};}
+      const finish=async(value:Receipt)=>{
+        await deps.store.finish(d.dispatchId,hash,value);
+        return reply(200,view({...record,receipt:value,status:value.status}));
+      };
+      let token:string;
+      try{token=await getToken(deps.credentials(),deps.providerTransport);}
+      catch{return await finish({status:'not_sent',stage:'authentication'});}
+      // A durable claim and program locks fence concurrent approvals before
+      // any history reads. Never infer absence from just one report or ID.
+      let history;
+      try{history=await checkProgramHistory(binding,d,token,deps.providerTransport);}
+      catch{return await finish({status:'review_required',stage:'invitation',reason:'history_unverified'});}
+      if(history!=='clear')return await finish({status:'review_required',stage:'invitation',reason:'duplicate'});
+      // Reserve the shared agreement budget atomically across all programs.
+      // Failed/uncertain reservations never lead to a provider POST.
+      let reserved=false;
+      try{reserved=await deps.reserveSeat(d.dispatchId,hash);}
+      catch{/* unknown reservation outcome: never dispatch */}
+      if(!reserved)return await finish({status:'review_required',stage:'invitation',reason:'capacity'});
+      try{receipt=await createInvitationWithToken(binding,{externalId:d.externalId,email:d.email,fullName:d.fullName},token,deps.providerTransport);}
+      catch{receipt={status:'review_required',stage:'invitation',reason:'uncertain'};}
       await deps.store.finish(d.dispatchId,hash,receipt);
       return reply(200,view({...record,receipt,status:receipt.status}));
     }
@@ -130,6 +158,6 @@ export function validateMappedReceipt(payload:unknown,expected:{dispatchId:strin
     return {status:'invitation_created',stage:'invitation',httpStatus:201,providerInvitationId:expected.programId+'~'+expected.externalId};
   if(r.status==='not_sent'&&r.stage==='authentication')return {status:'not_sent',stage:'authentication'};
   if(r.status!=='review_required'||r.stage!=='invitation')throw new Error('Receipt invalid');
-  const reason=typeof r.reason==='string'&&['duplicate','permission','invalid_response','uncertain'].includes(r.reason)?r.reason as Receipt['reason']:undefined;
+  const reason=typeof r.reason==='string'&&['duplicate','permission','invalid_response','uncertain','capacity','history_unverified'].includes(r.reason)?r.reason as Receipt['reason']:undefined;
   return {status:'review_required',stage:'invitation',...(reason?{reason}:{}),...(typeof r.httpStatus==='number'&&Number.isInteger(r.httpStatus)&&r.httpStatus>=100&&r.httpStatus<=599?{httpStatus:r.httpStatus}:{})};
 }

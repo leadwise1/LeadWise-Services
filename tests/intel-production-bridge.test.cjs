@@ -23,20 +23,25 @@ function fixture(){
  const config={projectId:academyProject,env,lockKey:'fixture-private-lock-'+ 'a'.repeat(40),
    allocations:Object.fromEntries(verifiedPrograms.map(p=>[p.courseKey,'fixture-contract'])),catalog:verifiedPrograms.map(p=>({contentId:p.contentId,contentType:p.contentType,programIds:[p.programId]})),programIds:verifiedPrograms.map(p=>p.programId)};
  const store={async claim(r,keys){const prior=records.get(r.dispatchId);if(prior)return prior.approvalDigest===r.approvalDigest?{kind:'existing',record:prior}:{kind:'conflict'};if(keys.some(k=>locks.has(k)))return {kind:'conflict'};records.set(r.dispatchId,structuredClone(r));keys.forEach(k=>locks.add(k));return {kind:'claimed'};},async get(id){return records.get(id);},async finish(id,digest,receipt){const r=records.get(id);assert.equal(r.approvalDigest,digest);assert.equal(r.status,'sending');Object.assign(r,{status:receipt.status,receipt});}};
- let behavior='ok',time=now,report;
+ let behavior='ok',time=now,report,historyRows={invitations:[],memberships:[]},capacity=500;const reservations=new Set();
  const providerTransport=async(url,init)=>{calls.push({url,init});if(url.endsWith('/token'))return {status:200,json:async()=>({access_token:'synthetic-provider-token'})};
-  if(new URL(url).pathname.endsWith('/invitations')){if(behavior==='timeout')throw new Error('synthetic timeout');
+  if(init.method==='GET'&&/\/(invitations|memberships)$/.test(new URL(url).pathname)){
+    const kind=new URL(url).pathname.split('/').at(-1),rows=historyRows[kind];
+    if(behavior==='history-error')return {status:403,json:async()=>({})};
+    return {status:200,json:async()=>({elements:rows,paging:{total:rows.length}})};
+  }
+  if(init.method==='POST'&&new URL(url).pathname.endsWith('/invitations')){if(behavior==='timeout')throw new Error('synthetic timeout');
     const body=JSON.parse(init.body),pid=new URL(url).pathname.split('/').at(-2);
     return {status:201,json:async()=>({id:pid+'~'+body.externalId,programId:pid,externalId:body.externalId,email:body.email,fullName:body.fullName})};}
   if(url.includes('/enrollmentReports?'))return {status:200,json:async()=>({elements:report?[report]:[],paging:{total:report?1:0}})};
   throw new Error('Unexpected request');};
  const identityTransport=async(url,init)=>{identityCalls.push(url);if(url===googleJwksUrl)return json({keys:[jwk]});if(url===stsUrl)return json({access_token:'fixture-sts',token_type:'Bearer'});if(url.includes('iamcredentials.googleapis.com'))return json({token:token(time)});
   if(url===audience){const r=await handleProductionBridge(init.body,init.headers.Authorization,config,deps);return json(r.body,r.code);}throw new Error('Unexpected identity endpoint');};
- const deps={store,credentials:()=>({clientId:'fixture',clientSecret:'fixture'}),providerTransport,identityTransport,now:()=>time};
+ const deps={store,reserveSeat:async(id,hash)=>{if(records.get(id)?.approvalDigest!==hash||reservations.has(id)||reservations.size>=capacity)return false;reservations.add(id);return true;},credentials:()=>({clientId:'fixture',clientSecret:'fixture'}),providerTransport,identityTransport,now:()=>time};
  const approval=(key=verifiedPrograms[0].courseKey,fields={})=>makeMappedApproval({enrollmentKey:randomUUID(),dispatchId:randomUUID(),courseKey:key,externalId:'leadwise-learner-'+randomUUID(),email:'learner@synthetic.invalid',fullName:'Synthetic Learner',approvedAt:time,...fields},config.allocations,config.additionalMappings);
  const invoke=(op,payload,auth=token(time))=>handleProductionBridge(makeProductionRequest(op,payload,time),'Bearer '+auth,config,deps);
  const lookup=a=>({dispatchId:a.dispatchId,approvalDigest:approvalDigest(a)});
- return {config,deps,records,calls,identityCalls,approval,invoke,lookup,env,advance:()=>{time+=2000;},setBehavior:v=>{behavior=v;},setReport:v=>{report=v;}};
+ return {config,deps,records,calls,identityCalls,approval,invoke,lookup,env,reservations,setCapacity:v=>{capacity=v;},setHistory:v=>{historyRows=v;},advance:()=>{time+=2000;},setBehavior:v=>{behavior=v;},setReport:v=>{report=v;}};
 }
 test('six verified keys map to existing card design; no excluded machine learning or Claude mapping',()=>{
  assert.equal(verifiedPrograms.length,6);
@@ -62,7 +67,7 @@ test('all six program dispatches use exact scoped provider path and verified all
    const last=f.calls.at(-1);assert.equal(new URL(last.url).pathname,'/ent/api/businesses.v1/'+organizationId+'/programs/'+p.programId+'/invitations');
    assert.equal(new URL(last.url).searchParams.get('contractId'),'fixture-contract');assert.equal(JSON.parse(last.init.body).sendEmail,true);
  }
- assert.equal(f.records.size,6);assert.equal(f.calls.length,12);
+ assert.equal(f.records.size,6);assert.equal(f.calls.length,24);
  assert.ok(!JSON.stringify([...f.records.values()]).includes('learner@synthetic.invalid'));
 });
 test('wrong credential or allocation, missing live snapshot link and stale approval do not send',async()=>{
@@ -78,7 +83,7 @@ test('durable receipt, exact replay and duplicate attempt prevent repeat send, e
  await f.invoke('dispatch',a);assert.equal((await f.invoke('receipt',f.lookup(a))).code,200);
  assert.equal((await f.invoke('dispatch',{...a,dispatchId:randomUUID()})).code,409);
  assert.equal((await f.invoke('receipt',{...f.lookup(a),approvalDigest:'0'.repeat(64)})).code,409);
- assert.equal(f.calls.length,2);
+ assert.equal(f.calls.length,4);
 });
 test('exact provider report remains private evidence, not automatic completion; contract and scope verified',async()=>{
  const f=fixture(),a=f.approval('google-project-management');
@@ -88,7 +93,7 @@ test('exact provider report remains private evidence, not automatic completion; 
  assert.equal(p.body.payload.observations[0].providerRecordId,report.id);
  assert.ok(!JSON.stringify(p.body).includes(a.email));f.setReport({...report,contractId:'wrong'});
  assert.equal((await f.invoke('progress',f.lookup(a))).code,503);
- assert.equal(f.calls.filter(c=>new URL(c.url).pathname.endsWith('/invitations')).length,1);
+ assert.equal(f.calls.filter(c=>c.init.method==='POST'&&new URL(c.url).pathname.endsWith('/invitations')).length,1);
 });
 test('Services callable uses signed Google identity and checks response correlation; flags stop token supply',async()=>{
  const f=fixture(),a=f.approval(),getToken=async()=>token(Date.now());
@@ -114,7 +119,7 @@ test('explicit single-contract allocation sends all six invitations without cont
    assert.equal((await f.invoke('dispatch',a)).code,200);
    assert.equal(Object.hasOwn(f.records.get(a.dispatchId).binding,'contractId'),false);
  }
- assert.equal(f.calls.length,12);
+ assert.equal(f.calls.length,24);
 });
 
 test('missing, malformed or changed default allocation fails closed without provider dispatch',async()=>{
@@ -167,7 +172,7 @@ test('default allocation evidence stays scoped to provider identity, exact progr
  assert.equal((await f.invoke('progress',f.lookup(a))).code,503);
  f.config.allocations[key]='new-named-contract';
  assert.equal((await f.invoke('progress',f.lookup(a))).code,409);
- assert.equal(f.calls.filter(c=>new URL(c.url).pathname.endsWith('/invitations')).length,1);
+ assert.equal(f.calls.filter(c=>c.init.method==='POST'&&new URL(c.url).pathname.endsWith('/invitations')).length,1);
 });
 
 const {productionInvitationConnection,productionInvitationRoute}=require('../src/lib/intel/production-invitation-connection.ts');
@@ -180,7 +185,7 @@ function ledgerFixture(){
  f.config.allocations={...initialSingleContractAllocations};
  const connection=()=>productionInvitationConnection(servicesProject,async()=>token(Date.now()),f.env,f.deps.identityTransport);
  const c=connection(),store=new Map(),key=randomUUID(),uid='synthetic-fixture-uid',email='synthetic@fixture.test',courseKey='data-analytics',sourceKey='fixture-source',legacy=email.replace(/[^a-z0-9]/g,'_');
- const record='intel_enrollments/'+key,ledger=record+'/invitation/record',review='intel_production_invitation_reviews/'+key,report='intel_reporting_v2/fixture-report';
+ const record='intel_enrollments/'+key,ledger=record+'/invitation/record',report='intel_reporting_v2/fixture-report';
  const get=(o,k)=>k.split('.').reduce((v,p)=>v?.[p],o);
  const snapshot=path=>{const v=store.get(path);return {exists:!!v,data:()=>structuredClone(v),get:k=>structuredClone(get(v,k))};};
  const collection=p=>({doc:id=>reference(p+'/'+id),path:p});
@@ -205,14 +210,13 @@ function ledgerFixture(){
  store.set('intel_enrollment_sources/'+sourceKey,{source:'learner_accounts/'+uid+'/enrollments/'+courseKey,enrollmentKey:key});
  store.set('users/'+legacy+'/profile/intake',{email,consent:true,firstName:'Synthetic',lastName:'Learner'});
  store.set(report,{learningStatus:'not_confirmed'});
- const reviewData={uid,enrollmentKey:key,programId:c.binding(courseKey).programId,revision:0,noPriorInvitationOrMembership:true,seatAvailable:true,checkedBy:'fixture-verifier',checkedAt:Date.now(),identityDigest:c.lock(JSON.stringify([organizationId,c.binding(courseKey).programId,uid,email]))};
  const auth={getUser:async()=>({email,emailVerified:true})},role={uid:'fixture-staff',canVerify:true};
  const action={kind:'approve',enrollmentKey:key,expectedRevision:0,confirmed:true};
  const act=(a=action,r=role)=>applyInvitation(db,auth,r,a,connection());
- return {f,c,connection,store,record,ledger,review,reviewData,report,db,auth,role,action,act,email,failResult:()=>{failResult=true;}};
+ return {f,c,connection,store,record,ledger,report,db,auth,role,action,act,email,failResult:()=>{failResult=true;}};
 }
 
-test('production ledger requires explicit reviewed project, role, approval and fresh learner/program/seat review before any dispatch',async()=>{
+test('production ledger requires explicit reviewed project, role and approval; no manual clearance document',async()=>{
  const x=ledgerFixture();
  assert.equal(productionInvitationRoute(servicesProject,x.f.env),true);
  for(const p of [{VERCEL:'0'},{INTEL_PRODUCTION_RECONCILIATION_APPROVED:'false'},{INTEL_ACADEMY_REVIEWED_SINGLE_CONTRACT:'false'},{FIRESTORE_EMULATOR_HOST:'127.0.0.1:8080'},{VERCEL_ENV:'preview'}])
@@ -221,21 +225,15 @@ test('production ledger requires explicit reviewed project, role, approval and f
  assert.equal(invitationActionSchema.safeParse({...x.action,email:'injected@example.test'}).success,false);
  await assert.rejects(x.act(x.action,{uid:'fixture-editor',canVerify:false}));
  await assert.rejects(x.act({...x.action,confirmed:false}));
- await assert.rejects(x.act());
- assert.equal((await invitationState(x.db,x.action.enrollmentKey,x.c)).canApprove,false);
- for(const change of [{seatAvailable:false},{checkedAt:Date.now()-360000},{identityDigest:'wrong'},{revision:99},{noPriorInvitationOrMembership:false}]){
-   x.store.set(x.review,{...x.reviewData,...change});
-   await assert.rejects(x.act());
- }
  assert.equal(x.f.calls.length,0);assert.equal(x.store.has(x.ledger),false);
- x.store.set(x.review,x.reviewData);
+ assert.equal((await invitationState(x.db,x.action.enrollmentKey,x.c)).canApprove,true);
  x.f.env.INTEL_ACADEMY_LIVE_INVITATIONS_ENABLED='false';
  await assert.rejects(x.act());
  assert.equal(x.store.has(x.ledger),false);
 });
 
 test('production approval uses existing ledger, signed bridge and durable receipt; concurrent clicks dispatch exactly once',async()=>{
- const x=ledgerFixture();x.store.set(x.review,x.reviewData);
+ const x=ledgerFixture();
  assert.equal((await invitationState(x.db,x.action.enrollmentKey,x.c)).canApprove,true);
  await Promise.all([x.act(),x.act(),x.act()]);
  const rec=x.store.get(x.ledger),enr=x.store.get(x.record);
@@ -243,21 +241,21 @@ test('production approval uses existing ledger, signed bridge and durable receip
  assert.equal(rec.httpStatus,201);assert.ok(rec.externalId.startsWith('leadwise-learner-'));
  assert.equal(enr.statuses.invitation,'created');assert.equal(enr.statuses.enrollment,'requested');assert.equal(enr.statuses.completion,'not_started');assert.equal(enr.statuses.notification,'pending');
  assert.equal(x.store.get(x.report).learningStatus,'not_confirmed');
- assert.equal(x.f.calls.length,2);assert.equal(new URL(x.f.calls.at(-1).url).search,'');
+ assert.equal(x.f.calls.length,4);assert.equal(new URL(x.f.calls.at(-1).url).search,'');
  assert.ok(!JSON.stringify(rec).includes(x.email));
  assert.ok(!JSON.stringify(await invitationState(x.db,x.action.enrollmentKey,x.c)).includes(rec.externalId));
 });
 
 test('production saved provider receipt recovers lost local result with dispatch disabled; manual fallback sends nothing',async()=>{
- const x=ledgerFixture();x.store.set(x.review,x.reviewData);x.failResult();
- await assert.rejects(x.act());assert.equal(x.store.get(x.ledger).status,'sending');assert.equal(x.f.calls.length,2);
+ const x=ledgerFixture();x.failResult();
+ await assert.rejects(x.act());assert.equal(x.store.get(x.ledger).status,'sending');assert.equal(x.f.calls.length,4);
  const old=new Date(Date.now()-180000).toISOString();x.store.get(x.ledger).approvedAt=old;x.store.get(x.record).statusObservedAt.invitation=old;
  x.f.env.INTEL_ACADEMY_LIVE_INVITATIONS_ENABLED='false';
  await x.act({kind:'receipt',enrollmentKey:x.action.enrollmentKey,expectedRevision:1});
- assert.equal(x.store.get(x.ledger).status,'invitation_created');assert.equal(x.f.calls.length,2);
+ assert.equal(x.store.get(x.ledger).status,'invitation_created');assert.equal(x.f.calls.length,4);
  await x.act({kind:'manual',enrollmentKey:x.action.enrollmentKey,expectedRevision:2,providerChecked:true,evidenceRef:'fixture private evidence'});
  assert.equal(x.store.get(x.ledger).manualAccess.providerChecked,true);
- assert.equal(x.f.calls.length,2);
+ assert.equal(x.f.calls.length,4);
 });
 
 test('Academy reads exact fresh catalog and program documents only after signed identity verification',async()=>{
@@ -274,4 +272,74 @@ test('Academy reads exact fresh catalog and program documents only after signed 
  reads.length=0;row.updatedAt={toMillis:()=>Date.now()-1000};
  assert.equal((await f.invoke('dispatch',a)).code,200);
  assert.deepEqual(reads.sort(),['courseraCatalog/'+key,'courseraPrograms/'+a.programId].sort());
+});
+
+const {checkProgramHistory}=require('../integrations/leadwise-academy/functions/src/production-history.ts');
+const {reserveProductionSeat,nextReservationCount}=require('../integrations/leadwise-academy/functions/src/production-seat-budget.ts');
+const posts=f=>f.calls.filter(c=>c.init.method==='POST'&&new URL(c.url).pathname.endsWith('/invitations'));
+function historyRow(a,patch={}){const externalId=patch.externalId??a.externalId;return {id:a.programId+'~'+externalId,programId:a.programId,externalId,email:a.email,membershipState:'MEMBER',...patch};}
+test('manual historical membership, deleted membership, pending invitation and identity collision prevent a new send or reservation',async()=>{
+ for(const kind of ['invitations','memberships']){
+   for(const options of kind==='invitations'?[{externalId:12345}]:[{externalId:12345},{externalId:'manual@example.test',membershipState:'DELETED'},{email:'different@synthetic.invalid'}]){
+     const f=fixture(),a=f.approval();
+     f.setHistory({invitations:[],memberships:[],[kind]:[historyRow(a,options)]});
+     const r=await f.invoke('dispatch',a);
+     assert.equal(r.body.payload.receipt.reason,'duplicate');
+     assert.equal(posts(f).length,0);assert.equal(f.reservations.size,0);
+     assert.ok(!JSON.stringify(r.body).includes(a.email));
+     assert.equal((await f.invoke('receipt',f.lookup(a))).code,200);
+   }
+ }
+});
+test('history uses complete pagination and deleted-member query; truncated, malformed and unstable pages fail closed',async()=>{
+ const f=fixture(),a=f.approval(),binding=approvedBinding(a.courseKey,f.config.allocations),calls=[];
+ const first=historyRow(a,{externalId:'different-user',email:'other@example.test'}),second=historyRow(a,{externalId:12345});
+ const transport=async(url,init)=>{
+   const u=new URL(url);calls.push(u);
+   assert.equal(init.method,'GET');
+   if(u.pathname.endsWith('/memberships')){assert.equal(u.searchParams.get('includeDeletedMembers'),'true');return {status:200,json:async()=>({elements:[],paging:{total:0}})};}
+   return {status:200,json:async()=>u.searchParams.get('start')==='0'?{elements:[first],paging:{total:2,next:1}}:{elements:[second],paging:{total:2}}};
+ };
+ assert.equal(await checkProgramHistory(binding,a,'fixture',transport),'pending_invitation');assert.equal(calls.length,3);
+ for(const response of [{elements:[first],paging:{total:2}},{elements:[first],paging:{total:2,next:0}},{elements:[first,first],paging:{total:2}},{elements:[{...first,email:null}],paging:{total:1}},{elements:[first],paging:{total:3000}}]){
+   await assert.rejects(checkProgramHistory(binding,a,'fixture',async()=>({status:200,json:async()=>response})));
+ }
+ f.setBehavior('history-error');const r=await f.invoke('dispatch',a);assert.equal(r.body.payload.receipt.reason,'history_unverified');assert.equal(posts(f).length,0);assert.equal(f.reservations.size,0);
+});
+test('history-only operation authenticates and correlates without claiming, reserving or sending',async()=>{
+ const f=fixture(),a=f.approval();assert.equal((await f.invoke('history',a)).code,409);assert.equal(f.calls.length,0);
+ f.env.INTEL_ACADEMY_LIVE_HISTORY_ENABLED='true';f.env.INTEL_ACADEMY_LIVE_INVITATIONS_ENABLED='false';
+ f.setHistory({invitations:[],memberships:[historyRow(a,{externalId:45678})]});
+ const r=await f.invoke('history',a);
+ assert.equal(r.body.payload.history,'active_membership');assert.equal(r.body.payload.approvalDigest,approvalDigest(a));assert.equal(f.records.size,0);assert.equal(f.reservations.size,0);assert.equal(posts(f).length,0);assert.ok(!JSON.stringify(r.body).includes(a.email));
+});
+test('one shared seat across different programs; ambiguous provider result retains reservation and never retries',async()=>{
+ const f=fixture();f.setCapacity(1);f.setBehavior('timeout');
+ const a=f.approval(verifiedPrograms[0].courseKey),b=f.approval(verifiedPrograms[1].courseKey);
+ const r=await Promise.all([f.invoke('dispatch',a),f.invoke('dispatch',b)]);
+ assert.deepEqual(r.map(x=>x.body.payload.receipt.reason).sort(),['capacity','uncertain']);
+ assert.equal(f.reservations.size,1);assert.equal(posts(f).length,1);
+ await f.invoke('dispatch',a);await f.invoke('dispatch',b);assert.equal(posts(f).length,1);
+});
+test('actual transactional seat reservation prevents cross-program oversubscription and fails closed on stale or missing budget',async()=>{
+ const x=ledgerFixture(),now=Date.now(),budgetPath='academy_seat_budgets/'+organizationId;
+ const budget={organizationId,exclusiveAutomationAllocation:true,reviewedBy:'fixture-owner',reviewRef:'fixture-reserved-suballocation',verifiedAt:now,approvedBudget:1,reserved:0,allowProgramDefault:true,allowedContractIds:[]};
+ for(const patch of [{approvedBudget:501},{reserved:1},{verifiedAt:now-86400001},{exclusiveAutomationAllocation:false},{allowProgramDefault:false},{reserved:-1}])assert.throws(()=>nextReservationCount({...budget,...patch},now));
+ assert.throws(()=>nextReservationCount(budget,now,'unreviewed-contract'));
+ const ids=[randomUUID(),randomUUID()],digest='b'.repeat(64);
+ ids.forEach((id,i)=>x.store.set('academy_bridge_dispatches/'+id,{status:'sending',approvalDigest:digest,binding:{organizationId,programId:verifiedPrograms[i].programId}}));
+ assert.equal(await reserveProductionSeat(x.db,ids[0],digest,now),false);
+ x.store.set(budgetPath,budget);
+ const results=await Promise.all(ids.map(id=>reserveProductionSeat(x.db,id,digest,now)));
+ assert.equal(results.filter(Boolean).length,1);assert.equal(x.store.get(budgetPath).reserved,1);
+ const chosen=ids[results.indexOf(true)];assert.equal(await reserveProductionSeat(x.db,chosen,digest,now),false);
+ assert.equal([...x.store.keys()].filter(k=>k.startsWith('academy_seat_reservations/')).length,1);
+ assert.equal(x.store.get('academy_seat_reservations/'+chosen).organizationId,organizationId);
+});
+test('existing history stops actual Services approval without mutating enrollment or report; seat capacity stop is visible',async()=>{
+ const x=ledgerFixture(),p=x.c.binding('data-analytics');
+ x.f.setHistory({invitations:[],memberships:[{id:p.programId+'~42',programId:p.programId,externalId:42,email:x.email,membershipState:'MEMBER'}]});
+ const result=await x.act();assert.equal(result.reason,'duplicate');assert.equal(posts(x.f).length,0);assert.equal(x.store.get(x.record).statuses.enrollment,'requested');assert.equal(x.store.get(x.report).learningStatus,'not_confirmed');
+ const y=ledgerFixture();y.f.setCapacity(0);
+ assert.equal((await y.act()).reason,'capacity');assert.equal(posts(y.f).length,0);assert.equal(y.f.reservations.size,0);
 });

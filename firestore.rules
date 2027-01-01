@@ -69,6 +69,12 @@ service cloud.firestore {
     match /academy_bridge_dispatches/{document=**} {
       allow read, write: if false;
     }
+    match /academy_seat_budgets/{document=**} {
+      allow read, write: if false;
+    }
+    match /academy_seat_reservations/{document=**} {
+      allow read, write: if false;
+    }
     match /academy_bridge_locks/{document=**} {
       allow read, write: if false;
     }

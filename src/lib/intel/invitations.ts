@@ -10,8 +10,8 @@ import { validSyntheticSecret } from './academy-signature';
 type Db=firestore.Firestore;
 type Role={uid:string;canVerify:boolean};
 type Result='sending'|'invitation_created'|'not_sent'|'review_required'|'not_requested';
-type ReviewReason='duplicate'|'permission'|'invalid_response'|'uncertain';
-const reviewReason=(v:unknown):ReviewReason|undefined=>typeof v==='string'&&['duplicate','permission','invalid_response','uncertain'].includes(v)?v as ReviewReason:undefined;
+type ReviewReason='duplicate'|'permission'|'invalid_response'|'uncertain'|'capacity'|'history_unverified';
+const reviewReason=(v:unknown):ReviewReason|undefined=>typeof v==='string'&&['duplicate','permission','invalid_response','uncertain','capacity','history_unverified'].includes(v)?v as ReviewReason:undefined;
 type Manual={recordedAt:string;authorUid:string;evidenceRef:string;providerChecked:true};
 type Ledger={status:Result;bridgeVersion?:1|2;dispatchId?:string;digest?:string;approvedBy?:string;approvedAt?:string;finishedAt?:string;providerProgramId?:string;externalId?:string;providerInvitationId?:string;httpStatus?:number;reason?:ReviewReason;manualAccess?:Manual};
 const crosswalk:Record<string,string>={'data-analytics':'synthetic-data-path-v1','google-cybersecurity-cert':'synthetic-security-path-v1','google-ai-cert':'synthetic-ai-path-v1'};
@@ -28,13 +28,6 @@ const stale=(l:Ledger)=>l.status==='sending'&&Date.now()-Date.parse(l.approvedAt
 const inviteEligible=(r:IntelEnrollment,production?:ProductionInvitationConnection)=>r.statuses.request==='requested'&&r.statuses.enrollment==='requested'&&r.statuses.completion==='not_started'&&r.statuses.invitation==='not_requested'&&Boolean(production?mappedProgram(production,r.programKey):crosswalk[r.programKey]);
 function mappedProgram(p:ProductionInvitationConnection,key:string){try{return p.binding(key).programId;}catch{return undefined;}}
 const ledgerRef=(ref:firestore.DocumentReference)=>ref.collection('invitation').doc('record');
-function reviewedForDispatch(review:firestore.DocumentSnapshot,r:IntelEnrollment,programId:string,now:number){
-  const at=review.get('checkedAt');
-  return review.get('uid')===r.uid&&review.get('enrollmentKey')===r.enrollmentKey&&review.get('programId')===programId&&
-    review.get('revision')===r.revision&&review.get('noPriorInvitationOrMembership')===true&&review.get('seatAvailable')===true&&
-    typeof review.get('checkedBy')==='string'&&Boolean(review.get('checkedBy'))&&
-    typeof at==='number'&&Number.isSafeInteger(at)&&at<=now&&now-at<=300000;
-}
 function safe(l:Ledger|undefined,r:IntelEnrollment,production?:ProductionInvitationConnection){
   return {status:l?.status||'not_requested',approvedAt:l?.approvedAt||null,finishedAt:l?.finishedAt||null,manualAccess:l?.manualAccess||null,
     httpStatus:l?.httpStatus||null,reason:l?.reason||null,canApprove:!l&&(!production||production.dispatchEnabled)&&inviteEligible(r,production),needsReview:Boolean(l&&stale(l)),canRecoverReceipt:Boolean(l?.dispatchId&&(l.status==='review_required'||stale(l))),canRecordManual:!l?.manualAccess&&(!l||l.status!=='sending'||stale(l))};
@@ -45,10 +38,6 @@ export async function invitationState(db:Db,key:string,production?:ProductionInv
   if(!r.exists)throw new IntelConflict('Unknown enrollment');
   const record=r.data() as IntelEnrollment;
   const state=safe(l.data() as Ledger|undefined,record,production);
-  if(production&&state.canApprove){
-    const review=await db.collection('intel_production_invitation_reviews').doc(key).get();
-    state.canApprove=reviewedForDispatch(review,record,production.binding(record.programKey).programId,Date.now());
-  }
   return {...state,mode:production?'production' as const:'preview' as const};
 }
 function endpoint(){
@@ -151,13 +140,8 @@ export async function applyInvitation(db:Db,adminAuth:auth.Auth,role:Role,action
     if(production?fullName.length>160||/[\u0000-\u001f\u007f]/.test(fullName):!/^Synthetic [A-Za-z ]{1,80}$/.test(fullName))throw new IntelConflict('Intake name requires review');
     const org=production?.organizationId||'synthetic-org';
     const providerProgramId=production?production.binding(r.programKey).programId:crosswalk[r.programKey];
-    // Historical Pending cannot prove no earlier manual Coursera invitation.
-    // A separately reconciled, short-lived, server-owned clearance is required.
-    if(production){
-      const review=await tx.get(db.collection('intel_production_invitation_reviews').doc(r.enrollmentKey));
-      if(!reviewedForDispatch(review,r,providerProgramId,Date.parse(now))||
-        review.get('identityDigest')!==production.lock(JSON.stringify([org,providerProgramId,r.uid,email])))throw new IntelConflict('Provider history and seat review required');
-    }
+    // Academy independently checks current provider history and reserves the
+    // shared seat budget before POST. No manually fabricated clearance document.
     const locks=[(production?production.lock:hash)('uid:'+org+':'+providerProgramId+':'+r.uid),(production?production.lock:hash)('email:'+org+':'+providerProgramId+':'+email)].map(id=>db.collection('intel_invitation_locks').doc(id));
     const held=await Promise.all(locks.map(l=>tx.get(l)));
     if(held.some(l=>l.exists))throw new IntelConflict('Another attempt has a dispatch; review manually');

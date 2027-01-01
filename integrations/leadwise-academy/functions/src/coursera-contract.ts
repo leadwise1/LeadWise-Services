@@ -8,7 +8,7 @@ export type Receipt = {
   status:'invitation_created'|'not_sent'|'review_required';
   stage:'authentication'|'invitation';httpStatus?:number;
   providerInvitationId?:string;
-  reason?:'duplicate'|'permission'|'invalid_response'|'uncertain';
+  reason?:'duplicate'|'permission'|'invalid_response'|'uncertain'|'capacity'|'history_unverified';
 };
 const ROOT='https://api.coursera.com';
 const segment = (v:unknown):v is string => typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
@@ -45,6 +45,10 @@ export async function createInvitation(target:Target,identity:Identity,credentia
   validateTarget(target);validateIdentity(identity);
   let token:string;
   try{token=await getToken(credentials,transport);}catch{return {status:'not_sent',stage:'authentication'};}
+  return createInvitationWithToken(target,identity,token,transport);
+}
+export async function createInvitationWithToken(target:Target,identity:Identity,token:string,transport:Transport):Promise<Receipt>{
+  validateTarget(target);validateIdentity(identity);
   try{
     const url=program(target)+'/invitations'+(target.contractId?'?contractId='+encodeURIComponent(target.contractId):'');
     const res=await transport(url,request('POST',token,{...identity,sendEmail:true}));

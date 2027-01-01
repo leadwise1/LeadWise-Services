@@ -32,6 +32,14 @@ export function productionInvitationConnection(project:string,workloadToken:()=>
     lock:(value:string)=>createHmac('sha256',env.INTEL_SERVICES_INVITATION_LOCK_KEY!).update(value).digest('hex'),
     prepare(input:ApprovalInput){const approval=makeMappedApproval(input,allocations,additionalMappings);return {raw:JSON.stringify(approval),digest:approvalDigest(approval)};},
     async dispatch(raw:string){const a=JSON.parse(raw);return call('dispatch',a,{dispatchId:a.dispatchId,approvalDigest:approvalDigest(a),programId:a.programId,externalId:a.externalId});},
+    async history(input:ApprovalInput){
+      const a=makeMappedApproval(input,allocations,additionalMappings);
+      const result=await callMappedAcademy(project,'history',a,workloadToken,transport,env);
+      const v=result.payload as Record<string,unknown>|undefined;
+      if(result.code!==200||!v||v.dispatchId!==a.dispatchId||v.approvalDigest!==approvalDigest(a)||
+        !['clear','pending_invitation','active_membership','past_membership','identity_conflict'].includes(String(v.history)))throw new Error('History review unavailable');
+      return String(v.history);
+    },
     receipt(expected:Expected){return call('receipt',{dispatchId:expected.dispatchId,approvalDigest:expected.approvalDigest},expected);}
   };
 }

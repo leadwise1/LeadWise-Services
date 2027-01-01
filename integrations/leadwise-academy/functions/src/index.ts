@@ -278,6 +278,7 @@ import {productionBridgeIdentity} from './production-identity';
 import {handleProductionBridge} from './production-bridge';
 import {reviewedRuntimeMappings} from './verified-catalog';
 import {loadProductionCatalog} from './production-catalog';
+import {reserveProductionSeat} from './production-seat-budget';
 const productionLockKey=defineSecret('INTEL_ACADEMY_PRODUCTION_LOCK_KEY');
 export const academyProductionBridge=onRequest({
   region:'us-south1',invoker:'private',secrets:[clientId,clientSecret,productionLockKey],
@@ -293,6 +294,7 @@ export const academyProductionBridge=onRequest({
       ...config,projectId,env:process.env,lockKey:productionLockKey.value(),catalog:[],programIds:[]
     },{
       store:firestoreBridgeStore(db),
+      reserveSeat:(id,hash)=>reserveProductionSeat(db,id,hash),
       credentials:()=>({clientId:clientId.value(),clientSecret:clientSecret.value()}),
       providerTransport:fetch,identityTransport:fetch,
       loadCatalog:binding=>loadProductionCatalog(db,binding)
