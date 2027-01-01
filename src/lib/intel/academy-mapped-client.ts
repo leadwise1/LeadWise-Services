@@ -1,4 +1,4 @@
-// Candidate server-side caller only. The existing Intel approval route remains emulator-only.
+// Server-side caller; production route and operations are independently gated.
 import { productionBridgeFederation } from '../../../integrations/leadwise-academy/functions/src/production-identity';
 import { callProductionBridge,type Operation } from '../../../integrations/leadwise-academy/functions/src/production-bridge';
 export async function callMappedAcademy(project:string,operation:Operation,payload:unknown,getWorkloadToken:()=>Promise<string>,transport:typeof fetch=fetch,env:NodeJS.ProcessEnv=process.env){

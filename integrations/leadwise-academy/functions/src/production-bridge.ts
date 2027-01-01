@@ -17,7 +17,7 @@ type Approval={enrollmentKey:string;dispatchId:string;courseKey:string;organizat
 export type Operation='dispatch'|'receipt'|'progress';
 type Envelope={version:2;operation:Operation;requestId:string;issuedAt:number;payload:unknown};
 export type Config={projectId:string;env:NodeJS.ProcessEnv;allocations:Allocations;additionalMappings?:readonly AdditionalMapping[];catalog:CatalogRecord[];programIds:string[];lockKey:string};
-type Dependencies={store:BridgeStore;credentials:()=>Credentials;providerTransport:Transport;identityTransport:typeof fetch;now?:()=>number};
+type Dependencies={store:BridgeStore;credentials:()=>Credentials;providerTransport:Transport;identityTransport:typeof fetch;now?:()=>number;loadCatalog?: (binding:CatalogBinding)=>Promise<{catalog:CatalogRecord[];programIds:string[]}>};
 export function makeProductionRequest(operation:Operation,payload:unknown,now=Date.now()){
   return JSON.stringify({version:2,operation,requestId:randomUUID(),issuedAt:now,payload});
 }
@@ -53,10 +53,11 @@ const lookup=(v:unknown)=>{
   if(!o||!exact(o,'approvalDigest,dispatchId')||!uuid(o.dispatchId)||!digestValid(o.approvalDigest))throw new Error('Invalid lookup');
   return {dispatchId:o.dispatchId,approvalDigest:o.approvalDigest};
 };
-function currentBinding(key:string,c:Config){
+async function currentBinding(key:string,c:Config,deps:Dependencies){
   const binding=approvedBinding(key,c.allocations,c.additionalMappings);
   // Check actual server-owned snapshot before any provider request: no title inference.
-  validateCatalogBindings([binding],c.catalog,c.programIds,organizationId);
+  const snapshot=deps.loadCatalog?await deps.loadCatalog(binding):c;
+  validateCatalogBindings([binding],snapshot.catalog,snapshot.programIds,organizationId);
   return binding;
 }
 export async function handleProductionBridge(raw:string,authorization:string,config:Config,deps:Dependencies){
@@ -75,7 +76,7 @@ export async function handleProductionBridge(raw:string,authorization:string,con
     if(req.operation==='dispatch'){
       if(config.env.INTEL_ACADEMY_LIVE_INVITATIONS_ENABLED!=='true')return reply(409,{error:'Invitation dispatch disabled'});
       let d:Approval,binding:CatalogBinding;
-      try{d=readApproval(req.payload,clock());binding=currentBinding(d.courseKey,config);
+      try{d=readApproval(req.payload,clock());binding=await currentBinding(d.courseKey,config,deps);
         if(!sameBinding(binding,d as CatalogBinding))throw new Error('Mapping mismatch');
       }catch{return reply(400,{error:'Approval, catalog or contract requires review'});}
       const hash=approvalDigest(d);
@@ -96,7 +97,7 @@ export async function handleProductionBridge(raw:string,authorization:string,con
     if(req.operation==='receipt')return record.receipt?reply(200,view(record)):reply(409,{error:'Dispatch unresolved'});
     if(config.env.INTEL_ACADEMY_LIVE_PROGRESS_ENABLED!=='true')return reply(409,{error:'Learning evidence disabled'});
     if(record.status!=='invitation_created'||record.receipt?.providerInvitationId!==record.binding.programId+'~'+record.externalId)return reply(409,{error:'Invitation not verified'});
-    const binding=currentBinding(record.binding.courseKey,config);
+    const binding=await currentBinding(record.binding.courseKey,config,deps);
     if(!sameBinding(binding,record.binding))return reply(409,{error:'Mapping changed'});
     const token=await getToken(deps.credentials(),deps.providerTransport);
     const rows=await getMappedLearningEvidence(binding,record.externalId,token,deps.providerTransport,record.createdAt,clock());

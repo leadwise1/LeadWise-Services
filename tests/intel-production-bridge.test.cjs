@@ -169,3 +169,109 @@ test('default allocation evidence stays scoped to provider identity, exact progr
  assert.equal((await f.invoke('progress',f.lookup(a))).code,409);
  assert.equal(f.calls.filter(c=>new URL(c.url).pathname.endsWith('/invitations')).length,1);
 });
+
+const {productionInvitationConnection,productionInvitationRoute}=require('../src/lib/intel/production-invitation-connection.ts');
+const {applyInvitation,invitationActionSchema,invitationState}=require('../src/lib/intel/invitations.ts');
+const {loadProductionCatalog}=require('../integrations/leadwise-academy/functions/src/production-catalog.ts');
+const {createHash}=require('node:crypto');
+function ledgerFixture(){
+ const f=fixture();
+ Object.assign(f.env,{VERCEL:'1',INTEL_PRODUCTION_INVITATION_ROUTE_ENABLED:'true',INTEL_PRODUCTION_RECONCILIATION_APPROVED:'true',INTEL_ACADEMY_REVIEWED_SINGLE_CONTRACT:'true',INTEL_SERVICES_INVITATION_LOCK_KEY:'fixture-services-lock-'+ 'z'.repeat(40)});
+ f.config.allocations={...initialSingleContractAllocations};
+ const connection=()=>productionInvitationConnection(servicesProject,async()=>token(Date.now()),f.env,f.deps.identityTransport);
+ const c=connection(),store=new Map(),key=randomUUID(),uid='synthetic-fixture-uid',email='synthetic@fixture.test',courseKey='data-analytics',sourceKey='fixture-source',legacy=email.replace(/[^a-z0-9]/g,'_');
+ const record='intel_enrollments/'+key,ledger=record+'/invitation/record',review='intel_production_invitation_reviews/'+key,report='intel_reporting_v2/fixture-report';
+ const get=(o,k)=>k.split('.').reduce((v,p)=>v?.[p],o);
+ const snapshot=path=>{const v=store.get(path);return {exists:!!v,data:()=>structuredClone(v),get:k=>structuredClone(get(v,k))};};
+ const collection=p=>({doc:id=>reference(p+'/'+id),path:p});
+ const reference=path=>({path,collection:n=>collection(path+'/'+n),get:async()=>snapshot(path)});
+ let chain=Promise.resolve(),failResult=false;
+ const db={collection,runTransaction(fn){
+   const work=chain.then(async()=>{
+     const writes=[];
+     const tx={get:async r=>{assert.equal(writes.length,0,'reads before writes');return snapshot(r.path);},
+       create:(r,v)=>{assert.ok(!store.has(r.path));writes.push([r.path,structuredClone(v)]);},
+       set:(r,v)=>writes.push([r.path,structuredClone(v)]),
+       update:(r,v)=>{const out=structuredClone(store.get(r.path));for(const [k,val] of Object.entries(v)){const parts=k.split('.'),last=parts.pop();let parent=out;for(const x of parts)parent=parent[x]??={};parent[last]=val;}writes.push([r.path,out]);}};
+     const result=await fn(tx);
+     if(failResult&&writes.some(([p,v])=>p===ledger&&v.status==='invitation_created')){failResult=false;throw new Error('synthetic lost result');}
+     for(const [p,v] of writes)store.set(p,v);
+     return result;
+   });chain=work.catch(()=>{});return work;
+ }};
+ store.set(record,{enrollmentKey:key,uid,programKey:courseKey,attemptSourceKey:sourceKey,revision:0,statuses:{request:'requested',invitation:'not_requested',enrollment:'requested',completion:'not_started',notification:'pending'},statusObservedAt:{}});
+ store.set('learner_accounts/'+uid,{uid,email,legacyParticipantId:legacy,intakeComplete:true});
+ store.set('learner_accounts/'+uid+'/enrollments/'+courseKey,{courseId:courseKey,status:'Pending'});
+ store.set('intel_enrollment_sources/'+sourceKey,{source:'learner_accounts/'+uid+'/enrollments/'+courseKey,enrollmentKey:key});
+ store.set('users/'+legacy+'/profile/intake',{email,consent:true,firstName:'Synthetic',lastName:'Learner'});
+ store.set(report,{learningStatus:'not_confirmed'});
+ const reviewData={uid,enrollmentKey:key,programId:c.binding(courseKey).programId,revision:0,noPriorInvitationOrMembership:true,seatAvailable:true,checkedBy:'fixture-verifier',checkedAt:Date.now(),identityDigest:c.lock(JSON.stringify([organizationId,c.binding(courseKey).programId,uid,email]))};
+ const auth={getUser:async()=>({email,emailVerified:true})},role={uid:'fixture-staff',canVerify:true};
+ const action={kind:'approve',enrollmentKey:key,expectedRevision:0,confirmed:true};
+ const act=(a=action,r=role)=>applyInvitation(db,auth,r,a,connection());
+ return {f,c,connection,store,record,ledger,review,reviewData,report,db,auth,role,action,act,email,failResult:()=>{failResult=true;}};
+}
+
+test('production ledger requires explicit reviewed project, role, approval and fresh learner/program/seat review before any dispatch',async()=>{
+ const x=ledgerFixture();
+ assert.equal(productionInvitationRoute(servicesProject,x.f.env),true);
+ for(const p of [{VERCEL:'0'},{INTEL_PRODUCTION_RECONCILIATION_APPROVED:'false'},{INTEL_ACADEMY_REVIEWED_SINGLE_CONTRACT:'false'},{FIRESTORE_EMULATOR_HOST:'127.0.0.1:8080'},{VERCEL_ENV:'preview'}])
+   assert.equal(productionInvitationRoute(servicesProject,{...x.f.env,...p}),false);
+ assert.equal(productionInvitationRoute(academyProject,x.f.env),false);
+ assert.equal(invitationActionSchema.safeParse({...x.action,email:'injected@example.test'}).success,false);
+ await assert.rejects(x.act(x.action,{uid:'fixture-editor',canVerify:false}));
+ await assert.rejects(x.act({...x.action,confirmed:false}));
+ await assert.rejects(x.act());
+ assert.equal((await invitationState(x.db,x.action.enrollmentKey,x.c)).canApprove,false);
+ for(const change of [{seatAvailable:false},{checkedAt:Date.now()-360000},{identityDigest:'wrong'},{revision:99},{noPriorInvitationOrMembership:false}]){
+   x.store.set(x.review,{...x.reviewData,...change});
+   await assert.rejects(x.act());
+ }
+ assert.equal(x.f.calls.length,0);assert.equal(x.store.has(x.ledger),false);
+ x.store.set(x.review,x.reviewData);
+ x.f.env.INTEL_ACADEMY_LIVE_INVITATIONS_ENABLED='false';
+ await assert.rejects(x.act());
+ assert.equal(x.store.has(x.ledger),false);
+});
+
+test('production approval uses existing ledger, signed bridge and durable receipt; concurrent clicks dispatch exactly once',async()=>{
+ const x=ledgerFixture();x.store.set(x.review,x.reviewData);
+ assert.equal((await invitationState(x.db,x.action.enrollmentKey,x.c)).canApprove,true);
+ await Promise.all([x.act(),x.act(),x.act()]);
+ const rec=x.store.get(x.ledger),enr=x.store.get(x.record);
+ assert.equal(rec.bridgeVersion,2);assert.equal(rec.status,'invitation_created');
+ assert.equal(rec.httpStatus,201);assert.ok(rec.externalId.startsWith('leadwise-learner-'));
+ assert.equal(enr.statuses.invitation,'created');assert.equal(enr.statuses.enrollment,'requested');assert.equal(enr.statuses.completion,'not_started');assert.equal(enr.statuses.notification,'pending');
+ assert.equal(x.store.get(x.report).learningStatus,'not_confirmed');
+ assert.equal(x.f.calls.length,2);assert.equal(new URL(x.f.calls.at(-1).url).search,'');
+ assert.ok(!JSON.stringify(rec).includes(x.email));
+ assert.ok(!JSON.stringify(await invitationState(x.db,x.action.enrollmentKey,x.c)).includes(rec.externalId));
+});
+
+test('production saved provider receipt recovers lost local result with dispatch disabled; manual fallback sends nothing',async()=>{
+ const x=ledgerFixture();x.store.set(x.review,x.reviewData);x.failResult();
+ await assert.rejects(x.act());assert.equal(x.store.get(x.ledger).status,'sending');assert.equal(x.f.calls.length,2);
+ const old=new Date(Date.now()-180000).toISOString();x.store.get(x.ledger).approvedAt=old;x.store.get(x.record).statusObservedAt.invitation=old;
+ x.f.env.INTEL_ACADEMY_LIVE_INVITATIONS_ENABLED='false';
+ await x.act({kind:'receipt',enrollmentKey:x.action.enrollmentKey,expectedRevision:1});
+ assert.equal(x.store.get(x.ledger).status,'invitation_created');assert.equal(x.f.calls.length,2);
+ await x.act({kind:'manual',enrollmentKey:x.action.enrollmentKey,expectedRevision:2,providerChecked:true,evidenceRef:'fixture private evidence'});
+ assert.equal(x.store.get(x.ledger).manualAccess.providerChecked,true);
+ assert.equal(x.f.calls.length,2);
+});
+
+test('Academy reads exact fresh catalog and program documents only after signed identity verification',async()=>{
+ const f=fixture(),a=f.approval(),key=createHash('sha256').update(a.contentId+':'+a.contentType).digest('hex');
+ const row={contentId:a.contentId,contentType:a.contentType,languageCode:'en',programIds:[a.programId],updatedAt:{toMillis:()=>Date.now()-1000}};
+ const prog={programId:a.programId,updatedAt:{toMillis:()=>Date.now()-1000}};
+ const reads=[],db={collection:name=>({doc:id=>({get:async()=>{reads.push(name+'/'+id);const v=name==='courseraCatalog'?row:prog;return {exists:true,get:k=>v[k]};}})})};
+ f.deps.loadCatalog=b=>loadProductionCatalog(db,b);
+ assert.equal((await f.invoke('dispatch',a,token(Date.now(),{sub:'123456789012345678902'}))).code,403);
+ assert.equal(reads.length,0);
+ row.languageCode='fr';assert.equal((await f.invoke('dispatch',a)).code,400);assert.equal(f.calls.length,0);
+ row.languageCode='en';row.updatedAt={toMillis:()=>Date.now()-90000000};
+ assert.equal((await f.invoke('dispatch',a)).code,400);assert.equal(f.calls.length,0);
+ reads.length=0;row.updatedAt={toMillis:()=>Date.now()-1000};
+ assert.equal((await f.invoke('dispatch',a)).code,200);
+ assert.deepEqual(reads.sort(),['courseraCatalog/'+key,'courseraPrograms/'+a.programId].sort());
+});

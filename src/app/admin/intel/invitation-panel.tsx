@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-type State={status:string;approvedAt:string|null;finishedAt:string|null;manualAccess:{recordedAt:string;authorUid:string;evidenceRef:string}|null;httpStatus:number|null;canApprove:boolean;canRecordManual:boolean;canRecoverReceipt:boolean;needsReview:boolean};
+type State={mode?:'production'|'preview';status:string;approvedAt:string|null;finishedAt:string|null;manualAccess:{recordedAt:string;authorUid:string;evidenceRef:string}|null;httpStatus:number|null;canApprove:boolean;canRecordManual:boolean;canRecoverReceipt:boolean;needsReview:boolean};
 type Api=(query:string,action?:object,endpoint?:string)=>Promise<any>;
 const labels:Record<string,string>={not_requested:'No invitation requested',sending:'Approval recorded · awaiting receipt',invitation_created:'Invitation created — delivery not verified',not_sent:'Not sent — authentication failed',review_required:'Review required — do not resend'};
 export default function InvitationPanel({enrollmentKey,revision,api,canWrite,onRefresh}:{enrollmentKey:string;revision:number;api:Api;canWrite:boolean;onRefresh:()=>Promise<void>}){
@@ -14,12 +14,12 @@ export default function InvitationPanel({enrollmentKey,revision,api,canWrite,onR
     finally{setBusy(false);}
   }
   return <section className="intel-panel intel-academy">
-    <div className="intel-section-heading"><div><h3>Coursera invitation</h3><p>Synthetic preview only. No real invitation or email is sent.</p></div><span className="intel-chip">{state?(state.needsReview?'Review required':labels[state.status]||'Unknown'):'Loading'}</span></div>
+    <div className="intel-section-heading"><div><h3>Coursera invitation</h3><p>{state?.mode==='production'?'Verified administrator approval creates a Coursera invitation. Delivery and enrollment are tracked separately.':'Synthetic preview only. No real invitation or email is sent.'}</p></div><span className="intel-chip">{state?(state.needsReview?'Review required':labels[state.status]||'Unknown'):'Loading'}</span></div>
     {state?.approvedAt&&<p>Approved: {state.approvedAt.slice(0,10)} · {state.finishedAt?'Provider response recorded':'Awaiting a recorded response'}.</p>}
     {state?.status==='invitation_created'&&<p>The provider created the invitation. Delivery, acceptance, enrollment and completion require separate evidence.</p>}
     {state?.needsReview&&<p>Dispatch response is missing. Check the provider manually before providing access. Do not resend automatically.</p>}
     {canWrite&&state?.canApprove&&<form className="intel-form" onSubmit={e=>{e.preventDefault();void act({kind:'approve',confirmed:true});}}>
-      <label><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)} required/> I verified this learner’s program request and approve the synthetic invitation.</label>
+      <label><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)} required/> I verified this learner’s program request and approve the {state?.mode==='production'?'Coursera email invitation':'synthetic invitation'}.</label>
       <button className="intel-button primary" disabled={busy||!confirm}>Approve &amp; Invite</button>
     </form>}
     {canWrite&&state?.canRecoverReceipt&&<button type="button" className="intel-button secondary" disabled={busy} onClick={()=>void act({kind:'receipt'})}>Recover saved Academy receipt</button>}

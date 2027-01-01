@@ -1,10 +1,11 @@
-// Administrator-only invitation ledger. No real provider transport in this candidate.
+// Administrator-only invitation ledger, with separately gated production connection.
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import type { firestore, auth } from 'firebase-admin';
 import { z } from 'zod';
 import { isEnrollmentKey, type IntelEnrollment } from './domain';
 import { IntelConflict } from './repository';
 import { bridgeConfig, bridgeDispatch, bridgeReceipt } from './academy-bridge-client';
+import type { ProductionInvitationConnection } from './production-invitation-connection';
 import { validSyntheticSecret } from './academy-signature';
 type Db=firestore.Firestore;
 type Role={uid:string;canVerify:boolean};
@@ -12,7 +13,7 @@ type Result='sending'|'invitation_created'|'not_sent'|'review_required'|'not_req
 type ReviewReason='duplicate'|'permission'|'invalid_response'|'uncertain';
 const reviewReason=(v:unknown):ReviewReason|undefined=>typeof v==='string'&&['duplicate','permission','invalid_response','uncertain'].includes(v)?v as ReviewReason:undefined;
 type Manual={recordedAt:string;authorUid:string;evidenceRef:string;providerChecked:true};
-type Ledger={status:Result;bridgeVersion?:1;dispatchId?:string;digest?:string;approvedBy?:string;approvedAt?:string;finishedAt?:string;providerProgramId?:string;externalId?:string;providerInvitationId?:string;httpStatus?:number;reason?:ReviewReason;manualAccess?:Manual};
+type Ledger={status:Result;bridgeVersion?:1|2;dispatchId?:string;digest?:string;approvedBy?:string;approvedAt?:string;finishedAt?:string;providerProgramId?:string;externalId?:string;providerInvitationId?:string;httpStatus?:number;reason?:ReviewReason;manualAccess?:Manual};
 const crosswalk:Record<string,string>={'data-analytics':'synthetic-data-path-v1','google-cybersecurity-cert':'synthetic-security-path-v1','google-ai-cert':'synthetic-ai-path-v1'};
 const path='/previewCourseraInvitation';
 const base=z.object({enrollmentKey:z.string().uuid(),expectedRevision:z.number().int().nonnegative()});
@@ -24,17 +25,31 @@ export const invitationActionSchema=z.discriminatedUnion('kind',[
 type Action=z.infer<typeof invitationActionSchema>;
 const hash=(v:string)=>createHash('sha256').update(v).digest('hex');
 const stale=(l:Ledger)=>l.status==='sending'&&Date.now()-Date.parse(l.approvedAt||'')>120000;
-const inviteEligible=(r:IntelEnrollment)=>r.statuses.request==='requested'&&r.statuses.enrollment==='requested'&&r.statuses.completion==='not_started'&&r.statuses.invitation==='not_requested'&&Boolean(crosswalk[r.programKey]);
+const inviteEligible=(r:IntelEnrollment,production?:ProductionInvitationConnection)=>r.statuses.request==='requested'&&r.statuses.enrollment==='requested'&&r.statuses.completion==='not_started'&&r.statuses.invitation==='not_requested'&&Boolean(production?mappedProgram(production,r.programKey):crosswalk[r.programKey]);
+function mappedProgram(p:ProductionInvitationConnection,key:string){try{return p.binding(key).programId;}catch{return undefined;}}
 const ledgerRef=(ref:firestore.DocumentReference)=>ref.collection('invitation').doc('record');
-function safe(l:Ledger|undefined,r:IntelEnrollment){
-  return {status:l?.status||'not_requested',approvedAt:l?.approvedAt||null,finishedAt:l?.finishedAt||null,manualAccess:l?.manualAccess||null,
-    httpStatus:l?.httpStatus||null,reason:l?.reason||null,canApprove:!l&&inviteEligible(r),needsReview:Boolean(l&&stale(l)),canRecoverReceipt:Boolean(l?.dispatchId&&(l.status==='review_required'||stale(l))),canRecordManual:!l?.manualAccess&&(!l||l.status!=='sending'||stale(l))};
+function reviewedForDispatch(review:firestore.DocumentSnapshot,r:IntelEnrollment,programId:string,now:number){
+  const at=review.get('checkedAt');
+  return review.get('uid')===r.uid&&review.get('enrollmentKey')===r.enrollmentKey&&review.get('programId')===programId&&
+    review.get('revision')===r.revision&&review.get('noPriorInvitationOrMembership')===true&&review.get('seatAvailable')===true&&
+    typeof review.get('checkedBy')==='string'&&Boolean(review.get('checkedBy'))&&
+    typeof at==='number'&&Number.isSafeInteger(at)&&at<=now&&now-at<=300000;
 }
-export async function invitationState(db:Db,key:string){
+function safe(l:Ledger|undefined,r:IntelEnrollment,production?:ProductionInvitationConnection){
+  return {status:l?.status||'not_requested',approvedAt:l?.approvedAt||null,finishedAt:l?.finishedAt||null,manualAccess:l?.manualAccess||null,
+    httpStatus:l?.httpStatus||null,reason:l?.reason||null,canApprove:!l&&(!production||production.dispatchEnabled)&&inviteEligible(r,production),needsReview:Boolean(l&&stale(l)),canRecoverReceipt:Boolean(l?.dispatchId&&(l.status==='review_required'||stale(l))),canRecordManual:!l?.manualAccess&&(!l||l.status!=='sending'||stale(l))};
+}
+export async function invitationState(db:Db,key:string,production?:ProductionInvitationConnection){
   const ref=db.collection('intel_enrollments').doc(key);
   const [r,l]=await Promise.all([ref.get(),ledgerRef(ref).get()]);
   if(!r.exists)throw new IntelConflict('Unknown enrollment');
-  return safe(l.data() as Ledger|undefined,r.data() as IntelEnrollment);
+  const record=r.data() as IntelEnrollment;
+  const state=safe(l.data() as Ledger|undefined,record,production);
+  if(production&&state.canApprove){
+    const review=await db.collection('intel_production_invitation_reviews').doc(key).get();
+    state.canApprove=reviewedForDispatch(review,record,production.binding(record.programKey).programId,Date.now());
+  }
+  return {...state,mode:production?'production' as const:'preview' as const};
 }
 function endpoint(){
   if(process.env.INTEL_ACADEMY_BRIDGE_PREVIEW==='true'){bridgeConfig();return {bridgeVersion:1 as const};}
@@ -58,25 +73,26 @@ async function send(raw:string,config:ReturnType<typeof endpoint>):Promise<{stat
     return {status:'review_required',...(reason?{reason}:{}),...(Number.isInteger(v.httpStatus)&&v.httpStatus>=100&&v.httpStatus<=599?{httpStatus:v.httpStatus}:{})};
   }catch{return {status:'review_required'};}
 }
-export async function applyInvitation(db:Db,adminAuth:auth.Auth,role:Role,action:Action){
+export async function applyInvitation(db:Db,adminAuth:auth.Auth,role:Role,action:Action,production?:ProductionInvitationConnection){
   if(!role.canVerify||!role.uid||!isEnrollmentKey(action.enrollmentKey))throw new Error('Verifier required');
   const ref=db.collection('intel_enrollments').doc(action.enrollmentKey), ledger=ledgerRef(ref);
   if(action.kind==='receipt'){
     // Separate-project receipt recovery is a signed read-only call OUTSIDE the transaction.
     const initial=(await ledger.get()).data() as Ledger|undefined;
-    const remote=initial?.bridgeVersion===1&&initial.dispatchId&&initial.digest&&initial.providerProgramId&&initial.externalId
+    const remote=(initial?.bridgeVersion===1||initial?.bridgeVersion===2)&&initial.dispatchId&&initial.digest&&initial.providerProgramId&&initial.externalId
       &&(initial.status==='review_required'||stale(initial))
-      ? await bridgeReceipt({dispatchId:initial.dispatchId,approvalDigest:initial.digest,programId:initial.providerProgramId,externalId:initial.externalId})
+      ? await (initial.bridgeVersion===2?production?.receipt({dispatchId:initial.dispatchId,approvalDigest:initial.digest,programId:initial.providerProgramId,externalId:initial.externalId}):!production?bridgeReceipt({dispatchId:initial.dispatchId,approvalDigest:initial.digest,programId:initial.providerProgramId,externalId:initial.externalId}):undefined)
       : undefined;
     await db.runTransaction(async tx=>{
       const [rs,ls]=await Promise.all([tx.get(ref),tx.get(ledger)]);
       const r=rs.data() as IntelEnrollment|undefined,l=ls.data() as Ledger|undefined;
       if(!r||!l?.dispatchId||r.revision!==action.expectedRevision||(!stale(l)&&l.status!=='review_required'))throw new IntelConflict('No recoverable dispatch');
       let receipt;
-      if(l.bridgeVersion===1){
-        if(!remote||!initial||initial.dispatchId!==l.dispatchId||initial.digest!==l.digest||initial.providerProgramId!==l.providerProgramId||initial.externalId!==l.externalId)throw new IntelConflict('No verified bridge receipt; review manually');
+      if(l.bridgeVersion===1||l.bridgeVersion===2){
+        if(!remote||!initial||initial.bridgeVersion!==l.bridgeVersion||initial.dispatchId!==l.dispatchId||initial.digest!==l.digest||initial.providerProgramId!==l.providerProgramId||initial.externalId!==l.externalId)throw new IntelConflict('No verified bridge receipt; review manually');
         receipt=remote;
       }else{
+        if(production)throw new IntelConflict('Legacy receipt requires review');
         const stored=await tx.get(db.collection('intel_academy_invitation_dispatches').doc(l.dispatchId));
         receipt=stored.get('receipt');
         if(!receipt||stored.get('digest')!==l.digest||stored.get('enrollmentKey')!==r.enrollmentKey||stored.get('status')!==receipt?.status)throw new IntelConflict('No verified Academy receipt; review manually');
@@ -90,7 +106,7 @@ export async function applyInvitation(db:Db,adminAuth:auth.Auth,role:Role,action
       const unknownOwned=r.statuses.invitation==='unknown'&&r.statusObservedAt.invitation===l.finishedAt;
       tx.update(ref,{revision:r.revision+1,...(pendingOwned||unknownOwned?{'statuses.invitation':result==='invitation_created'?'created':result==='not_sent'?'failed':'unknown','statusObservedAt.invitation':finishedAt}:{})});
     });
-    return invitationState(db,action.enrollmentKey);
+    return invitationState(db,action.enrollmentKey,production);
   }
   if(action.kind==='manual'){
     await db.runTransaction(async tx=>{
@@ -105,50 +121,65 @@ export async function applyInvitation(db:Db,adminAuth:auth.Auth,role:Role,action
       const staleOwned=Boolean(l&&stale(l)&&r.statuses.invitation==='pending'&&r.statusObservedAt.invitation===l.approvedAt);
       tx.update(ref,{revision:r.revision+1,...(staleOwned?{'statuses.invitation':'unknown','statusObservedAt.invitation':recordedAt}:{})});
     });
-    return invitationState(db,action.enrollmentKey);
+    return invitationState(db,action.enrollmentKey,production);
   }
   // Resolve identity on the server, not from the request body. No raw identity in the ledger.
-  const config=endpoint();
+  if(action.confirmed!==true)throw new IntelConflict('Explicit approval required');
+  if(production&&!production.dispatchEnabled)throw new IntelConflict('Invitation dispatch disabled');
+  const config=production?null:endpoint();
   const rs=await ref.get(), initial=rs.data() as IntelEnrollment|undefined;
   if(!initial)throw new IntelConflict('Unknown enrollment');
-  if((await ledger.get()).exists)return invitationState(db,action.enrollmentKey);
+  if((await ledger.get()).exists)return invitationState(db,action.enrollmentKey,production);
   const user=await adminAuth.getUser(initial.uid);
   const email=user.email?.trim().toLowerCase();
-  if(user.disabled||!user.emailVerified||!email||!/^[a-z0-9._+-]{1,100}@(?:synthetic\.invalid|example\.invalid)$/.test(email))throw new IntelConflict('Verified synthetic learner required');
+  if(user.disabled||!user.emailVerified||!email||!(production?/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)&&email.length<=254&&!email.endsWith('.invalid'):/^[a-z0-9._+-]{1,100}@(?:synthetic\.invalid|example\.invalid)$/.test(email)))throw new IntelConflict('Verified learner required');
   const dispatchId=randomUUID(), now=new Date().toISOString();
   const claim=await db.runTransaction(async tx=>{
     const [record,existing]=await Promise.all([tx.get(ref),tx.get(ledger)]);
     const r=record.data() as IntelEnrollment|undefined;
     if(!r)throw new IntelConflict('Unknown enrollment');
     if(existing.exists)return null;
-    if(r.uid!==initial.uid||r.programKey!==initial.programKey||r.revision!==action.expectedRevision||!inviteEligible(r))throw new IntelConflict('Enrollment requires review');
+    if(r.uid!==initial.uid||r.programKey!==initial.programKey||r.revision!==action.expectedRevision||!inviteEligible(r,production))throw new IntelConflict('Enrollment requires review');
     const account=db.collection('learner_accounts').doc(r.uid);
     const [a,e,m]=await Promise.all([tx.get(account),tx.get(account.collection('enrollments').doc(r.programKey)),tx.get(db.collection('intel_enrollment_sources').doc(r.attemptSourceKey))]);
     const legacyId=email.replace(/[^a-z0-9]/g,'_');
     const intake=await tx.get(db.collection('users').doc(legacyId).collection('profile').doc('intake'));
     if(a.get('uid')!==r.uid||a.get('email')!==email||a.get('legacyParticipantId')!==legacyId||a.get('intakeComplete')!==true||e.get('courseId')!==r.programKey||e.get('status')!=='Pending'||m.get('source')!==account.path+'/enrollments/'+r.programKey||m.get('enrollmentKey')!==r.enrollmentKey||intake.get('email')!==email||intake.get('consent')!==true)throw new IntelConflict('Intake or enrollment identity requires review');
-    const fullName=[intake.get('firstName'),intake.get('lastName')].join(' ').trim();
-    if(!/^Synthetic [A-Za-z ]{1,80}$/.test(fullName))throw new IntelConflict('Synthetic intake required');
-    const providerProgramId=crosswalk[r.programKey];
-    const locks=[hash('uid:synthetic-org:'+providerProgramId+':'+r.uid),hash('email:synthetic-org:'+providerProgramId+':'+email)].map(id=>db.collection('intel_invitation_locks').doc(id));
+    const first=intake.get('firstName'),last=intake.get('lastName');
+    if(typeof first!=='string'||typeof last!=='string'||!first.trim()||!last.trim())throw new IntelConflict('Intake name requires review');
+    const fullName=[first.trim(),last.trim()].join(' ');
+    if(production?fullName.length>160||/[\u0000-\u001f\u007f]/.test(fullName):!/^Synthetic [A-Za-z ]{1,80}$/.test(fullName))throw new IntelConflict('Intake name requires review');
+    const org=production?.organizationId||'synthetic-org';
+    const providerProgramId=production?production.binding(r.programKey).programId:crosswalk[r.programKey];
+    // Historical Pending cannot prove no earlier manual Coursera invitation.
+    // A separately reconciled, short-lived, server-owned clearance is required.
+    if(production){
+      const review=await tx.get(db.collection('intel_production_invitation_reviews').doc(r.enrollmentKey));
+      if(!reviewedForDispatch(review,r,providerProgramId,Date.parse(now))||
+        review.get('identityDigest')!==production.lock(JSON.stringify([org,providerProgramId,r.uid,email])))throw new IntelConflict('Provider history and seat review required');
+    }
+    const locks=[(production?production.lock:hash)('uid:'+org+':'+providerProgramId+':'+r.uid),(production?production.lock:hash)('email:'+org+':'+providerProgramId+':'+email)].map(id=>db.collection('intel_invitation_locks').doc(id));
     const held=await Promise.all(locks.map(l=>tx.get(l)));
     if(held.some(l=>l.exists))throw new IntelConflict('Another attempt has a dispatch; review manually');
-    const identityRef=db.collection('intel_provider_identities').doc(hash('coursera:synthetic-org:'+r.uid));
+    const identityRef=db.collection('intel_provider_identities').doc(hash('coursera:'+org+':'+r.uid));
     const identity=await tx.get(identityRef);
-    const externalId=identity.exists?identity.get('externalId'):'synthetic-learner-'+randomUUID();
-    if(typeof externalId!=='string'||!/^synthetic-learner-[0-9a-f-]{36}$/.test(externalId)||
+    const externalId=identity.exists?identity.get('externalId'):(production?'leadwise-learner-':'synthetic-learner-')+randomUUID();
+    if(typeof externalId!=='string'||!(production?/^leadwise-learner-[0-9a-f-]{36}$/:/^synthetic-learner-[0-9a-f-]{36}$/).test(externalId)||
       (identity.exists&&identity.get('uid')!==r.uid))throw new IntelConflict('Provider identity requires review');
-    const raw=JSON.stringify({enrollmentKey:r.enrollmentKey,dispatchId,organizationId:'synthetic-org',programId:providerProgramId,externalId,email,fullName,approved:true});
-    const digest=hash(raw);
+    const prepared=production?production.prepare({enrollmentKey:r.enrollmentKey,dispatchId,courseKey:r.programKey,externalId,email,fullName,approvedAt:Date.parse(now)}):null;
+    const raw=prepared?.raw||JSON.stringify({enrollmentKey:r.enrollmentKey,dispatchId,organizationId:'synthetic-org',programId:providerProgramId,externalId,email,fullName,approved:true});
+    const digest=prepared?.digest||hash(raw);
     if(!identity.exists)tx.create(identityRef,{uid:r.uid,externalId,createdAt:now});
-    tx.create(ledger,{status:'sending',dispatchId,digest,approvedAt:now,approvedBy:role.uid,providerProgramId,externalId,...(config.bridgeVersion===1?{bridgeVersion:1}:{})});
+    tx.create(ledger,{status:'sending',dispatchId,digest,approvedAt:now,approvedBy:role.uid,providerProgramId,externalId,...(production?{bridgeVersion:2}:config?.bridgeVersion===1?{bridgeVersion:1}:{})});
     locks.forEach(l=>tx.create(l,{enrollmentKey:r.enrollmentKey,dispatchId,createdAt:now}));
     tx.create(ref.collection('invitation_events').doc(dispatchId),{kind:'approved',dispatchId,authorUid:role.uid,recordedAt:now});
     tx.update(ref,{revision:r.revision+1,'statuses.invitation':'pending','statusObservedAt.invitation':now});
     return raw;
   });
-  if(!claim)return invitationState(db,action.enrollmentKey);
-  const result=await send(claim,config);
+  if(!claim)return invitationState(db,action.enrollmentKey,production);
+  let result;
+  if(production){try{const {stage:_,...receipt}=await production.dispatch(claim);result=receipt;}catch{result={status:'review_required' as const};}}
+  else result=await send(claim,config!);
   // If persistence fails after dispatch, the durable claim stays sending. Never resend.
   await db.runTransaction(async tx=>{
     const [r,l]=await Promise.all([tx.get(ref),tx.get(ledger)]);
@@ -160,5 +191,5 @@ export async function applyInvitation(db:Db,adminAuth:auth.Auth,role:Role,action
     const ownsPending=r.get('statuses.invitation')==='pending'&&r.get('statusObservedAt.invitation')===now;
     tx.update(ref,{revision:r.get('revision')+1,...(ownsPending?{'statuses.invitation':result.status==='invitation_created'?'created':result.status==='not_sent'?'failed':'unknown','statusObservedAt.invitation':finishedAt}:{})});
   });
-  return invitationState(db,action.enrollmentKey);
+  return invitationState(db,action.enrollmentKey,production);
 }

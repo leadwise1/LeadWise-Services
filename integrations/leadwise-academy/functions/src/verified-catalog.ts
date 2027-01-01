@@ -55,3 +55,18 @@ export function approvedBinding(key:unknown,allocations:Allocations,additional:r
   if(allocation&&typeof allocation==='object'&&Object.keys(allocation).join(',')==='mode'&&allocation.mode==='program-default')return target;
   throw new Error('Contract allocation requires review');
 }
+
+// Both services must use the same reviewed server-owned configuration. This
+// explicit flag is separate from enabling the bridge or invitation dispatch.
+export function reviewedRuntimeMappings(env:NodeJS.ProcessEnv){
+  if(env.INTEL_ACADEMY_REVIEWED_SINGLE_CONTRACT!=='true')throw new Error('Allocation review required');
+  const additionalMappings:AdditionalMapping[]=env.INTEL_ACADEMY_ADDITIONAL_MAPPINGS_JSON?JSON.parse(env.INTEL_ACADEMY_ADDITIONAL_MAPPINGS_JSON):[];
+  const extra:Allocations=env.INTEL_ACADEMY_ADDITIONAL_ALLOCATIONS_JSON?JSON.parse(env.INTEL_ACADEMY_ADDITIONAL_ALLOCATIONS_JSON):{};
+  if(!extra||typeof extra!=='object'||Array.isArray(extra))throw new Error('Invalid allocations');
+  const configured=configuredPrograms(additionalMappings);
+  // Initial six cannot be overridden by additional config.
+  if(Object.keys(extra).some(k=>!additionalMappings.some(p=>p.courseKey===k)))throw new Error('Unexpected allocation');
+  const allocations={...initialSingleContractAllocations,...extra};
+  for(const p of configured)approvedBinding(p.courseKey,allocations,additionalMappings);
+  return {allocations,additionalMappings};
+}

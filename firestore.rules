@@ -75,6 +75,9 @@ service cloud.firestore {
     match /intel_provider_identities/{document=**} {
       allow read, write: if false;
     }
+    match /intel_production_invitation_reviews/{document=**} {
+      allow read, write: if false;
+    }
     match /intel_invitation_locks/{document=**} {
       allow read, write: if false;
     }
