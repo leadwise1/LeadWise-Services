@@ -31,7 +31,7 @@ export default function CommunityEntry() {
     try {
       await signInLearner();
       await learnerRequest('POST', { joinCommunity: true });
-      window.location.assign('/forum');
+      window.location.assign('/forum/courses');
     } catch (err) {
       setError(learnerSignInError(err));
       setBusy(false);
@@ -41,7 +41,7 @@ export default function CommunityEntry() {
     setBusy(true); setError('');
     try {
       await learnerRequest('POST', { claimExisting: true });
-      window.location.assign('/forum');
+      window.location.assign('/forum/courses');
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to connect your enrollment.'); setBusy(false); }
   }
   if (!unifiedOnboarding) return null;
