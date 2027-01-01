@@ -21,6 +21,18 @@ const production = !demo && process.env.NEXT_PUBLIC_INTEL_PRODUCTION_DASHBOARD==
 
 export default function IntelAdmin() {
   const [signedIn,setSignedIn] = useState(false), [mode,setMode] = useState<Mode>('report');
+  const [probeBusy,setProbeBusy]=useState(false),[probeResult,setProbeResult]=useState('');
+  async function checkAcademyIdentity(){
+    const user=auth.currentUser;if(!user||user.isAnonymous)return;
+    setProbeBusy(true);setProbeResult('');
+    try{
+      const r=await fetch('/api/admin/intel/academy/probe',{method:'POST',cache:'no-store',headers:{Authorization:'Bearer '+await user.getIdToken()}});
+      const result=await r.json();
+      if(auth.currentUser?.uid!==user.uid)return;
+      setProbeResult(r.ok&&result.authenticated===true&&result.academyProject==='leadwise-foundation-academy'?'Secure Academy connection verified.':'Academy connection not verified.');
+    }catch{if(auth.currentUser?.uid===user.uid)setProbeResult('Academy connection not verified.');}
+    finally{setProbeBusy(false);}
+  }
   const [report,setReport] = useState<ReportRow[]>([]), [ledger,setLedger] = useState<PrivateRow[]>([]);
   const [month,setMonth]=useState(''), [income,setIncome]=useState('');
   const [cutoverAt,setCutoverAt]=useState<string|null>(null);
@@ -84,7 +96,7 @@ export default function IntelAdmin() {
   useEffect(()=>{
     if(!demo&&!production)return;
     return onAuthStateChanged(auth,user=>{
-      generation.current++;noteGeneration.current++;
+      generation.current++;noteGeneration.current++;setProbeResult('');setProbeBusy(false);
       setSignedIn(Boolean(user&&!user.isAnonymous));setCanWrite(false);setCanVerify(false);setAcademyEnabled(false);setInvitationEnabled(false);setBusy(false);setReport([]);setLedger([]);setSelected(null);setSelectedIdentity(null);setSearchIdentity(null);setSearchEmail('');setEmailInput('');setMonth('');setIncome('');setNotes([]);setCursor(null);setNoteCursor(null);setDay('');setBody('');setOutcome('');setNoteId('');setReason('');setEvidence('');setStatusProof('');setObserved('');setProgramScope(false);setCorrectionReason('');setVerificationEvidenceType('staff_review');setError('');
       if(user&&!user.isAnonymous){setMode('report');void load('report',null,{month:'',income:''},'');}
     });
@@ -117,6 +129,7 @@ export default function IntelAdmin() {
       <div className="intel-header-right"><span className="intel-chip demo">{demo?'Isolated preview':'Restricted admin'}</span>{signedIn&&<button className="intel-button secondary" onClick={()=>signOut(auth)}><LogOut size={16}/> Sign out</button>}</div>
     </header>
     {!signedIn?<section className="intel-panel intel-signin intel-no-print"><LockKeyhole size={30}/><h2>Administrator access</h2><p>{demo?'Sign in with an authorized synthetic Google account to validate the private dashboard.':'Sign in with your authorized Google administrator account.'}</p><button className="intel-button primary" onClick={()=>signInWithPopup(auth,new GoogleAuthProvider()).catch(()=>setError('Sign in did not finish.'))}>Sign in with Google</button></section>:<>
+      {production&&process.env.NEXT_PUBLIC_INTEL_ACADEMY_PROBE==='true'&&<section className="intel-panel intel-no-print"><button className="intel-button secondary" disabled={probeBusy} onClick={checkAcademyIdentity}>{probeBusy?'Testing connection…':'Verify Academy connection'}</button>{probeResult&&<p role="status">{probeResult}</p>}</section>}
       <div className="intel-tabs intel-no-print" role="group" aria-label="Intel view"><button aria-pressed={mode==='report'} disabled={busy||mode==='report'} onClick={()=>{setMode('report');setSearchEmail('');setEmailInput('');void load('report',null,{month,income},'');}}><FileText size={18}/> LMI report</button><button aria-pressed={mode==='private'} disabled={busy||mode==='private'} onClick={()=>{setMode('private');void load('private',null,{month,income},'');}}><ClipboardList size={18}/> Private impact ledger</button></div>
       <div className="intel-filters intel-panel intel-no-print">
         <label>Enrollment request month<input type="month" value={month} disabled={busy} className={box} onChange={e=>{const v=e.target.value;setMonth(v);void load(mode,null,{month:v,income});}}/></label>
