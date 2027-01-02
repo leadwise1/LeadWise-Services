@@ -8,6 +8,7 @@ function fixture({enabled=true,report=true,role={status:200,canVerify:true},fail
   if(name==='next/server')return {NextResponse:{json:(data,opts)=>({data,...opts})}};
   if(name==='@/lib/firebase-admin')return {admin:{app:()=>({options:{projectId:'leadwise-services-rule'}})}};
   if(name==='@/lib/intel/authorization')return {authorizeIntel:async()=>role,intelProductionFlag:()=>report};
+  if(name==='@/lib/intel/production-invitation-connection')return {productionInvitationReadiness:()=>({routeEnabled:true,releaseScopeApproved:true,bridgeIdentityValid:true,allocationReviewed:true,lockKeyValid:false,ready:false,liveInvitationsEnabled:false})};
   if(name==='@/lib/intel/academy-production-auth')return {verifyAcademyServiceIdentity:async(project,token,transport)=>{calls.push([project,await token()]);if(upstream)await transport(upstream.url);if(failure)throw Error('secret token');return {authenticated:true,academyProject:'leadwise-foundation-academy'};}};
   throw Error('Unexpected dependency '+name);
  }});
@@ -24,7 +25,7 @@ test('probe rejects payload, query and absent workload token; successful respons
  for(const patch of [{body:{}},{nextUrl:{search:'?email=synthetic'}},{headers:new Headers({'content-length':'1'})}])assert.equal((await f.post(f.req(patch))).status,400);
  assert.equal((await f.post(f.req({headers:new Headers()}))).status,503);assert.equal(f.calls.length,0);
  const r=await f.post(f.req());assert.equal(r.status,200);assert.equal(r.headers['Cache-Control'],'private, no-store');
- assert.equal(r.data.authenticated,true);assert.equal(JSON.stringify(r).includes('synthetic.token.fixture'),false);assert.equal(f.calls.length,1);
+ assert.equal(r.data.authenticated,true);assert.equal(r.data.invitationReadiness.lockKeyValid,false);assert.equal(r.data.invitationReadiness.liveInvitationsEnabled,false);assert.equal(JSON.stringify(r).includes('synthetic.token.fixture'),false);assert.equal(f.calls.length,1);
 });
 test('provider failures reveal no token or details',async()=>{
  const f=fixture({failure:true});const r=await f.post(f.req());assert.equal(r.status,503);assert.equal(r.data.error,'Academy identity test failed.');

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { admin } from '@/lib/firebase-admin';
 import { authorizeIntel, intelProductionFlag } from '@/lib/intel/authorization';
 import { verifyAcademyServiceIdentity } from '@/lib/intel/academy-production-auth';
+import { productionInvitationReadiness } from '@/lib/intel/production-invitation-connection';
 
 export const runtime = 'nodejs';
 const reply=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -45,6 +46,8 @@ export async function POST(req:NextRequest){
     const response=await fetch(input,init);upstreamStatus=response.status;return response;
   };
   try{
-    return reply(await verifyAcademyServiceIdentity(admin.app().options.projectId||'',async()=>jwt,transport));
+    const project=admin.app().options.projectId||'';
+    const identity=await verifyAcademyServiceIdentity(project,async()=>jwt,transport);
+    return reply({...identity,invitationReadiness:productionInvitationReadiness(project)});
   }catch{return reply({error:'Academy identity test failed.',stage,...(upstreamStatus!==undefined?{upstreamStatus}:{})},503);}
 }

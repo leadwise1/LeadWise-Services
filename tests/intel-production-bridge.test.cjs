@@ -175,7 +175,7 @@ test('default allocation evidence stays scoped to provider identity, exact progr
  assert.equal(f.calls.filter(c=>c.init.method==='POST'&&new URL(c.url).pathname.endsWith('/invitations')).length,1);
 });
 
-const {productionInvitationConnection,productionInvitationRoute}=require('../src/lib/intel/production-invitation-connection.ts');
+const {productionInvitationConnection,productionInvitationRoute,productionInvitationReadiness}=require('../src/lib/intel/production-invitation-connection.ts');
 const {applyInvitation,invitationActionSchema,invitationState}=require('../src/lib/intel/invitations.ts');
 const {loadProductionCatalog}=require('../integrations/leadwise-academy/functions/src/production-catalog.ts');
 const {createHash}=require('node:crypto');
@@ -417,4 +417,17 @@ test('prospective approval bridge requires a real cutover and keeps live invite 
  for(const extra of [{INTEL_PRODUCTION_PROSPECTIVE_APPROVED:'false'},{INTEL_PRODUCTION_RECONCILIATION_APPROVED:'true'},{INTEL_PRODUCTION_CUTOVER_AT:new Date(Date.now()+60000).toISOString()},{INTEL_PRODUCTION_INVITATION_ROUTE_ENABLED:'false'},{VERCEL_ENV:'preview'}])
    assert.equal(productionInvitationRoute(servicesProject,{...env,...extra}),false);
  assert.equal(x.f.calls.length,0);
+});
+
+test('invitation configuration diagnostic gives fixed booleans only and preserves safety gates',()=>{
+ const f=fixture(),env={...f.env,VERCEL:'1',INTEL_PRODUCTION_INVITATION_ROUTE_ENABLED:'true',INTEL_PRODUCTION_RECONCILIATION_APPROVED:'true',INTEL_ACADEMY_REVIEWED_SINGLE_CONTRACT:'true',INTEL_SERVICES_INVITATION_LOCK_KEY:'a'.repeat(64),INTEL_ACADEMY_LIVE_INVITATIONS_ENABLED:'false'};
+ const ready=productionInvitationReadiness(servicesProject,env);
+ assert.equal(ready.ready,true);assert.equal(ready.liveInvitationsEnabled,false);
+ for(const [key,patch] of [['routeEnabled',{INTEL_PRODUCTION_INVITATION_ROUTE_ENABLED:'false'}],['releaseScopeApproved',{INTEL_PRODUCTION_RECONCILIATION_APPROVED:'false'}],['bridgeIdentityValid',{INTEL_ACADEMY_BRIDGE_AUDIENCE:'https://invalid.example'}],['allocationReviewed',{INTEL_ACADEMY_REVIEWED_SINGLE_CONTRACT:'false'}],['lockKeyValid',{INTEL_SERVICES_INVITATION_LOCK_KEY:'wrong-key'}]]){
+   const v=productionInvitationReadiness(servicesProject,{...env,...patch});
+   assert.equal(v[key],false);assert.equal(v.ready,false);assert.equal(productionInvitationRoute(servicesProject,{...env,...patch}),false);
+   assert.ok(Object.values(v).every(x=>typeof x==='boolean'));
+   assert.ok(!JSON.stringify(v).includes('wrong-key'));
+ }
+ assert.equal(f.calls.length,0);assert.equal(f.identityCalls.length,0);
 });

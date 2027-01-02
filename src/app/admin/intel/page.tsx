@@ -29,7 +29,12 @@ export default function IntelAdmin() {
       const r=await fetch('/api/admin/intel/academy/probe',{method:'POST',cache:'no-store',headers:{Authorization:'Bearer '+await user.getIdToken()}});
       const result=await r.json();
       if(auth.currentUser?.uid!==user.uid)return;
-      setProbeResult(r.ok&&result.authenticated===true&&result.academyProject==='leadwise-foundation-academy'?'Secure Academy connection verified.':'Academy connection not verified.');
+      if(r.ok&&result.authenticated===true&&result.academyProject==='leadwise-foundation-academy'){
+        const checks=result.invitationReadiness;
+        const labels={routeEnabled:'invitation route flag',releaseScopeApproved:'approved release scope',bridgeIdentityValid:'bridge identity configuration',allocationReviewed:'reviewed allocation',lockKeyValid:'invitation lock key format'};
+        const blocked=Object.entries(labels).filter(([key])=>checks?.[key]!==true).map(([,label])=>label);
+        setProbeResult('Secure Academy connection verified.'+(checks?(blocked.length?' Invitation configuration blocked: '+blocked.join(', ')+'.':' Invitation configuration ready.')+' Live invitations '+(checks.liveInvitationsEnabled===true?'enabled.':'disabled.'):''));
+      }else setProbeResult('Academy connection not verified.');
     }catch{if(auth.currentUser?.uid===user.uid)setProbeResult('Academy connection not verified.');}
     finally{setProbeBusy(false);}
   }

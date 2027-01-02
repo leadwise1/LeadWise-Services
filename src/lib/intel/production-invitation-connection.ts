@@ -7,13 +7,18 @@ import {approvedBinding,reviewedRuntimeMappings,organizationId} from '../../../i
 import {makeMappedApproval,approvalDigest,validateMappedReceipt} from '../../../integrations/leadwise-academy/functions/src/production-bridge';
 import {callMappedAcademy} from './academy-mapped-client';
 
+// Fixed diagnostic booleans only: never return environment values or exception strings.
+export function productionInvitationReadiness(project:string,env:NodeJS.ProcessEnv=process.env){
+  const routeEnabled=env.VERCEL==='1'&&env.INTEL_PRODUCTION_INVITATION_ROUTE_ENABLED==='true';
+  const releaseScopeApproved=approvedReleaseScope(env);
+  let bridgeIdentityValid=false,allocationReviewed=false;
+  try{productionBridgeFederation(project,env);bridgeIdentityValid=true;}catch{}
+  try{reviewedRuntimeMappings(env);allocationReviewed=true;}catch{}
+  const lockKeyValid=/^[A-Za-z0-9_-]{43,128}$/.test(env.INTEL_SERVICES_INVITATION_LOCK_KEY||'')&&!env.INTEL_SERVICES_INVITATION_LOCK_KEY?.startsWith('synthetic-test-');
+  return {routeEnabled,releaseScopeApproved,bridgeIdentityValid,allocationReviewed,lockKeyValid,ready:routeEnabled&&releaseScopeApproved&&bridgeIdentityValid&&allocationReviewed&&lockKeyValid,liveInvitationsEnabled:env.INTEL_ACADEMY_LIVE_INVITATIONS_ENABLED==='true'};
+}
 export function productionInvitationRoute(project:string,env:NodeJS.ProcessEnv=process.env){
-  try{
-    if(env.VERCEL!=='1'||env.INTEL_PRODUCTION_INVITATION_ROUTE_ENABLED!=='true'||!approvedReleaseScope(env))return false;
-    productionBridgeFederation(project,env);
-    reviewedRuntimeMappings(env);
-    return /^[A-Za-z0-9_-]{43,128}$/.test(env.INTEL_SERVICES_INVITATION_LOCK_KEY||'')&&!env.INTEL_SERVICES_INVITATION_LOCK_KEY?.startsWith('synthetic-test-');
-  }catch{return false;}
+  return productionInvitationReadiness(project,env).ready;
 }
 type ApprovalInput={enrollmentKey:string;dispatchId:string;courseKey:string;externalId:string;email:string;fullName:string;approvedAt:number};
 type Expected={dispatchId:string;approvalDigest:string;programId:string;externalId:string};
